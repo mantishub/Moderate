@@ -53,11 +53,13 @@ if( $f_save ) {
 }
 
 layout_page_header( plugin_lang_get( 'config_title' ) );
-layout_page_begin();
+layout_page_begin( 'manage_overview_page.php' );
+print_manage_menu( 'manage_plugin_page.php' );
 ?>
 
 <div class="col-md-12 col-xs-12">
 <div class="space-10"></div>
+<div class="form-container">
 <div class="widget-box widget-color-blue2">
 <div class="widget-header widget-header-small">
 	<h4 class="widget-title lighter">
@@ -70,9 +72,9 @@ layout_page_begin();
 <form action="<?php echo plugin_page( 'config' ) ?>" method="post">
 <?php echo form_security_field( 'plugin_Moderate_config' ) ?>
 <div class="table-responsive">
-<table class="table table-bordered table-condensed">
+<table class="table table-bordered table-condensed table-striped">
 	<tr>
-		<th class="category width-30">
+		<th class="category width-40">
 			<label for="moderate_threshold"><?php echo plugin_lang_get( 'config_moderate_threshold' ) ?></label>
 		</th>
 		<td>
@@ -130,6 +132,7 @@ layout_page_begin();
 	<input type="submit" name="save" class="btn btn-primary btn-white btn-round" value="<?php echo lang_get( 'change_configuration' ) ?>" />
 </div>
 </form>
+</div>
 </div>
 </div>
 </div>

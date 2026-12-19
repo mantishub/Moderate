@@ -128,9 +128,13 @@ Moderation access is enforced on a per-project basis:
 ### For Moderators
 
 1. Navigate to **Manage** > **Moderation Queue**
-2. The queue has two views accessible via tabs:
-   - **Pending**: Shows items awaiting moderation
-   - **History**: Shows all items including already moderated ones.
+2. The queue has three views:
+   - **Pending**: items awaiting moderation, with their actions.
+   - **All**: every item, pending or moderated, with its actions, for example to restore one.
+   - **History**: a table of moderated items.
+
+   Items are shown for the selected project, or for every project you moderate when All
+   Projects is selected. Pending and All show 20 items per page, and History 50 rows.
 
 #### Moderation Actions
 

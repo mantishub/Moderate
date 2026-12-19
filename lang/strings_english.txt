@@ -29,6 +29,7 @@ $s_plugin_Moderate_queue_note_on_issue = 'Note on issue';
 
 # View tabs
 $s_plugin_Moderate_view_pending = 'Pending';
+$s_plugin_Moderate_view_all = 'All';
 $s_plugin_Moderate_view_history = 'History';
 
 # Status values
@@ -44,6 +45,7 @@ $s_plugin_Moderate_approve = 'Approve';
 $s_plugin_Moderate_reject = 'Reject';
 $s_plugin_Moderate_spam = 'Spam';
 $s_plugin_Moderate_queue_toggle_json = 'Show/Hide Raw Data';
+$s_plugin_Moderate_queue_raw_data = 'Raw Data';
 $s_plugin_Moderate_spam_confirm = 'Mark this item and all pending items from the same user as spam?';
 $s_plugin_Moderate_delete = 'Delete';
 $s_plugin_Moderate_delete_confirm = 'Delete this item from the queue?';
@@ -61,9 +63,6 @@ $s_plugin_Moderate_action_delete = 'Deleted';
 $s_plugin_Moderate_action_restore = 'Restored';
 
 # View options
-$s_plugin_Moderate_show_moderated = 'Show moderated items';
-$s_plugin_Moderate_hide_moderated = 'Hide moderated items';
-$s_plugin_Moderate_queue_limit_reached = 'Showing first 100 items. There are more items in the database.';
 
 # Config page
 $s_plugin_Moderate_config_title = 'Moderate Plugin Configuration';
