@@ -34,6 +34,9 @@ use Mantis\Exceptions\ClientException;
  * {
  *   "query": {
  *     "queue_id": 123
+ *   },
+ *   "payload": {
+ *     "reason": "optional, up to 1000 characters"
  *   }
  * }
  */
@@ -49,6 +52,12 @@ class ModerateDeleteCommand extends Command {
 	 * @var array
 	 */
 	private $queue_item;
+
+	/**
+	 * Moderator's reason, may be empty
+	 * @var string
+	 */
+	private $reason;
 
 	/**
 	 * Constructor
@@ -78,6 +87,11 @@ class ModerateDeleteCommand extends Command {
 
 		# Get the item, which must be in a project the user can moderate
 		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
+
+		# The action must be allowed in the item's current status
+		moderate_ensure_action_allowed( $this->queue_item, 'delete' );
+
+		$this->reason = moderate_reason_validate( $this->payload( 'reason', null ) );
 	}
 
 	/**
@@ -87,7 +101,7 @@ class ModerateDeleteCommand extends Command {
 	 */
 	protected function process() {
 		# Delete the item
-		moderate_queue_delete( $this->queue_id );
+		moderate_queue_delete( $this->queue_id, $this->reason );
 
 		return array(
 			'queue_id' => $this->queue_id,

@@ -36,6 +36,10 @@ define( 'MODERATE_STATUS_PENDING', 0 );
 define( 'MODERATE_STATUS_REJECTED', 1 );
 define( 'MODERATE_STATUS_APPROVED', 2 );
 define( 'MODERATE_STATUS_SPAM', 3 );
+define( 'MODERATE_STATUS_DELETED', 4 );
+
+# Longest reason a moderator can give for an action
+define( 'MODERATE_REASON_MAX_LENGTH', 1000 );
 
 use Mantis\Exceptions\ClientException;
 
@@ -450,9 +454,10 @@ function moderate_queue_get( $p_queue_id ) {
  * Approve a moderated item
  *
  * @param integer $p_queue_id Queue item ID
+ * @param string $p_reason Moderator's reason, may be empty
  * @return integer Created bug or note ID
  */
-function moderate_queue_approve( $p_queue_id ) {
+function moderate_queue_approve( $p_queue_id, $p_reason = '' ) {
 	$t_item = moderate_queue_get( $p_queue_id );
 
 	# Validate that reporter still exists and is enabled
@@ -510,7 +515,7 @@ function moderate_queue_approve( $p_queue_id ) {
 			current_user_set( $t_current_user );
 
 			# Update queue status with moderator info
-			moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_APPROVED );
+			moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_APPROVED, 'approve', $p_reason );
 
 			return $t_bug_id;
 		} else {
@@ -537,7 +542,7 @@ function moderate_queue_approve( $p_queue_id ) {
 			current_user_set( $t_current_user );
 
 			# Update queue status with moderator info
-			moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_APPROVED );
+			moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_APPROVED, 'approve', $p_reason );
 
 			return $t_note_id;
 		}
@@ -552,43 +557,97 @@ function moderate_queue_approve( $p_queue_id ) {
  * Reject a moderated item
  *
  * @param integer $p_queue_id Queue item ID
+ * @param string $p_reason Moderator's reason, may be empty
  * @return void
  */
-function moderate_queue_reject( $p_queue_id ) {
-	# Get queue item before updating status
+function moderate_queue_reject( $p_queue_id, $p_reason = '' ) {
 	$t_item = moderate_queue_get( $p_queue_id );
 
-	# Update queue status with moderator info
-	moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_REJECTED );
+	moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_REJECTED, 'reject', $p_reason );
 
-	# Send notification to reporter if enabled
 	if( moderate_config_get( 'notify_on_reject' ) == ON ) {
-		moderate_email_notify_rejection( $t_item );
+		moderate_email_notify_rejection( $t_item, $p_reason );
 	}
 }
 
 /**
- * Update the status of a queue item
+ * Change the status of a queue item, and add the change to its action log
  *
  * @param integer $p_queue_id Queue item ID
  * @param integer $p_status New status (MODERATE_STATUS_* constant)
+ * @param string $p_action Action that changed it: approve, reject, spam, delete or restore
+ * @param string $p_reason Moderator's reason, may be empty
  * @return void
  */
-function moderate_queue_update_status( $p_queue_id, $p_status ) {
+function moderate_queue_update_status( $p_queue_id, $p_status, $p_action, $p_reason = '' ) {
 	$t_queue_table = plugin_table( 'queue', 'Moderate' );
+
+	$t_result = db_query( "SELECT status FROM $t_queue_table WHERE id = " . db_param(), array( $p_queue_id ) );
+	$t_from_status = (int)db_result( $t_result );
 
 	$t_query = "UPDATE $t_queue_table
 				SET status = " . db_param() . ",
 					moderator_id = " . db_param() . ",
 					date_moderated = " . db_param() . "
 				WHERE id = " . db_param();
+	db_query( $t_query, array( $p_status, auth_get_current_user_id(), db_now(), $p_queue_id ) );
 
+	$t_action_table = plugin_table( 'action', 'Moderate' );
+	$t_query = "INSERT INTO $t_action_table
+				( queue_id, action, from_status, to_status, actor_id, reason, created_at )
+				VALUES ( " . implode( ', ', array_fill( 0, 7, db_param() ) ) . " )";
 	db_query( $t_query, array(
-		$p_status,
-		auth_get_current_user_id(),
-		db_now(),
-		$p_queue_id
+		(int)$p_queue_id, $p_action, $t_from_status, (int)$p_status,
+		auth_get_current_user_id(), (string)$p_reason, db_now()
 	) );
+}
+
+/**
+ * Get a queue item's action log, oldest first
+ *
+ * @param integer $p_queue_id Queue item ID
+ * @return array Log entries with action, from_status, to_status, actor_id, reason and created_at
+ */
+function moderate_queue_get_log( $p_queue_id ) {
+	$t_action_table = plugin_table( 'action', 'Moderate' );
+	$t_result = db_query(
+		"SELECT * FROM $t_action_table WHERE queue_id = " . db_param() . ' ORDER BY created_at, id',
+		array( $p_queue_id )
+	);
+
+	$t_log = array();
+	while( $t_row = db_fetch_array( $t_result ) ) {
+		$t_log[] = $t_row;
+	}
+	return $t_log;
+}
+
+/**
+ * Check a moderator's reason and return it trimmed
+ *
+ * @param mixed $p_reason Reason from the request, or null when not given
+ * @return string Reason, empty when not given
+ * @throws ClientException if the reason isn't a string or is too long
+ */
+function moderate_reason_validate( $p_reason ) {
+	if( $p_reason === null ) {
+		return '';
+	}
+
+	if( !is_string( $p_reason ) ) {
+		throw new ClientException( "'reason' must be a string", ERROR_INVALID_FIELD_VALUE, array( 'reason' ) );
+	}
+
+	$t_reason = trim( $p_reason );
+	if( mb_strlen( $t_reason ) > MODERATE_REASON_MAX_LENGTH ) {
+		throw new ClientException(
+			"'reason' must be at most " . MODERATE_REASON_MAX_LENGTH . ' characters',
+			ERROR_INVALID_FIELD_VALUE,
+			array( 'reason' )
+		);
+	}
+
+	return $t_reason;
 }
 
 /**
@@ -607,6 +666,8 @@ function moderate_queue_get_status_name( $p_status ) {
 			return plugin_lang_get( 'status_approved', 'Moderate' );
 		case MODERATE_STATUS_SPAM:
 			return plugin_lang_get( 'status_spam', 'Moderate' );
+		case MODERATE_STATUS_DELETED:
+			return plugin_lang_get( 'status_deleted', 'Moderate' );
 		default:
 			return plugin_lang_get( 'status_unknown', 'Moderate' );
 	}
@@ -623,6 +684,7 @@ function moderate_status_names() {
 		MODERATE_STATUS_REJECTED => 'rejected',
 		MODERATE_STATUS_APPROVED => 'approved',
 		MODERATE_STATUS_SPAM => 'spam',
+		MODERATE_STATUS_DELETED => 'deleted',
 	);
 }
 
@@ -632,31 +694,41 @@ function moderate_status_names() {
  * The caller must already have checked that the user can moderate the item's
  * project. The REST API and the queue page both use this list.
  *
+ * - approve: pending, rejected or deleted. Approved items are final, since
+ *   their issue or note exists, and a spam item must be restored first.
+ * - reject, delete: pending.
+ * - spam: any status but approved or spam. Needs the manage users access
+ *   level, as it disables the reporter's account.
+ * - restore: rejected, deleted or spam, back to pending.
+ *
  * @param array $p_item Queue item
- * @return array Action names: approve, reject, spam, delete
+ * @return array Action names
  */
 function moderate_queue_item_actions( array $p_item ) {
 	$t_status = (int)$p_item['status'];
 	$t_actions = array();
 
-	# Approving creates the issue or note, so it can't be repeated, and a spam
-	# reporter's account is disabled.
-	if( $t_status != MODERATE_STATUS_APPROVED && $t_status != MODERATE_STATUS_SPAM ) {
+	if( in_array( $t_status, array( MODERATE_STATUS_PENDING, MODERATE_STATUS_REJECTED, MODERATE_STATUS_DELETED ) ) ) {
 		$t_actions[] = 'approve';
 	}
 
-	if( $t_status != MODERATE_STATUS_APPROVED && $t_status != MODERATE_STATUS_REJECTED ) {
+	if( $t_status == MODERATE_STATUS_PENDING ) {
 		$t_actions[] = 'reject';
 	}
 
-	# Marking as spam disables the reporter's account
-	if( $t_status != MODERATE_STATUS_APPROVED
+	if( $t_status != MODERATE_STATUS_APPROVED && $t_status != MODERATE_STATUS_SPAM
 		&& access_has_global_level( config_get( 'manage_user_threshold' ) )
 	) {
 		$t_actions[] = 'spam';
 	}
 
-	$t_actions[] = 'delete';
+	if( $t_status == MODERATE_STATUS_PENDING ) {
+		$t_actions[] = 'delete';
+	}
+
+	if( in_array( $t_status, array( MODERATE_STATUS_REJECTED, MODERATE_STATUS_DELETED, MODERATE_STATUS_SPAM ) ) ) {
+		$t_actions[] = 'restore';
+	}
 
 	return $t_actions;
 }
@@ -779,8 +851,8 @@ function moderate_queue_get_history( $p_project_id = null, $p_limit = 50, $p_use
 	}
 
 	$t_query = "SELECT * FROM $t_queue_table
-				WHERE status IN (" . db_param() . ", " . db_param() . ", " . db_param() . ")";
-	$t_params = array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM );
+				WHERE status IN (" . db_param() . ", " . db_param() . ", " . db_param() . ", " . db_param() . ")";
+	$t_params = array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM, MODERATE_STATUS_DELETED );
 
 	# Filter by accessible project IDs
 	$t_query .= " AND project_id IN (" . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ")";
@@ -812,9 +884,10 @@ function moderate_queue_get_history( $p_project_id = null, $p_limit = 50, $p_use
  * example by blocking the sender of an emailed issue.
  *
  * @param integer $p_queue_id Queue item ID
+ * @param string $p_reason Moderator's reason, may be empty
  * @return integer Number of items marked as spam
  */
-function moderate_queue_spam( $p_queue_id ) {
+function moderate_queue_spam( $p_queue_id, $p_reason = '' ) {
 	$t_item = moderate_queue_get( $p_queue_id );
 	$t_reporter_id = (int)$t_item['reporter_id'];
 	$t_shared_account = user_exists( $t_reporter_id ) && user_is_protected( $t_reporter_id );
@@ -825,29 +898,27 @@ function moderate_queue_spam( $p_queue_id ) {
 		moderate_email_notify_spam( $t_item );
 	}
 
-	$t_queue_table = plugin_table( 'queue', 'Moderate' );
-	$t_query = "UPDATE $t_queue_table
-				SET status = " . db_param() . ",
-					moderator_id = " . db_param() . ",
-					date_moderated = " . db_param();
-	$t_params = array( MODERATE_STATUS_SPAM, auth_get_current_user_id(), db_now() );
-
-	if( $t_shared_account ) {
-		$t_query .= ' WHERE id = ' . db_param();
-		$t_params[] = (int)$p_queue_id;
-	} else {
-		# This item whatever its status, and the reporter's other items that
-		# aren't approved, in projects the current user can moderate
+	# This item, and for an account that isn't shared, the reporter's other
+	# items that aren't approved or spam, in projects the current user can moderate
+	$t_queue_ids = array( (int)$p_queue_id );
+	if( !$t_shared_account ) {
 		$t_project_ids = moderate_get_moderated_project_ids();
-		$t_query .= ' WHERE id = ' . db_param() . ' OR ( reporter_id = ' . db_param()
-			. ' AND status != ' . db_param()
-			. ' AND project_id IN (' . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ') )';
-		$t_params = array_merge( $t_params,
-			array( (int)$p_queue_id, $t_reporter_id, MODERATE_STATUS_APPROVED ), $t_project_ids );
+		$t_queue_table = plugin_table( 'queue', 'Moderate' );
+		$t_query = "SELECT id FROM $t_queue_table
+					WHERE reporter_id = " . db_param() . '
+					AND status NOT IN (' . db_param() . ', ' . db_param() . ')
+					AND project_id IN (' . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ')';
+		$t_result = db_query( $t_query, array_merge(
+			array( $t_reporter_id, MODERATE_STATUS_APPROVED, MODERATE_STATUS_SPAM ), $t_project_ids ) );
+		while( $t_row = db_fetch_array( $t_result ) ) {
+			$t_queue_ids[] = (int)$t_row['id'];
+		}
+		$t_queue_ids = array_unique( $t_queue_ids );
 	}
 
-	db_query( $t_query, $t_params );
-	$t_spam_count = db_affected_rows();
+	foreach( $t_queue_ids as $t_queue_id ) {
+		moderate_queue_update_status( $t_queue_id, MODERATE_STATUS_SPAM, 'spam', $p_reason );
+	}
 
 	# Disable the reporter so they can no longer sign in or report issues
 	if( !$t_shared_account && user_exists( $t_reporter_id ) ) {
@@ -856,26 +927,62 @@ function moderate_queue_spam( $p_queue_id ) {
 
 	event_signal( 'EVENT_MODERATE_SPAM', array( $t_item ) );
 
-	return $t_spam_count;
+	return count( $t_queue_ids );
 }
 
 /**
  * Delete a queue item
  *
+ * The item stays in the queue with the deleted status, so it shows in the
+ * history and can be restored, until cleanup removes it.
+ *
  * @param integer $p_queue_id Queue item ID
+ * @param string $p_reason Moderator's reason, may be empty
  * @return void
  */
-function moderate_queue_delete( $p_queue_id ) {
-	$t_queue_table = plugin_table( 'queue', 'Moderate' );
+function moderate_queue_delete( $p_queue_id, $p_reason = '' ) {
+	moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_DELETED, 'delete', $p_reason );
+}
 
-	$t_query = "DELETE FROM $t_queue_table WHERE id = " . db_param();
-	db_query( $t_query, array( $p_queue_id ) );
+/**
+ * Check if the current user can re-enable a queue item's reporter
+ *
+ * Follows the rule for editing a user: the manage users access level, and an
+ * access level at least the reporter's.
+ *
+ * @param integer $p_reporter_id Reporter's user ID
+ * @return boolean True if the reporter exists, is disabled, and the user can enable them
+ */
+function moderate_can_enable_reporter( $p_reporter_id ) {
+	return user_exists( $p_reporter_id )
+		&& !user_is_enabled( $p_reporter_id )
+		&& access_has_global_level( config_get( 'manage_user_threshold' ) )
+		&& access_has_global_level( user_get_field( $p_reporter_id, 'access_level' ) );
+}
+
+/**
+ * Restore a rejected, deleted or spam item to pending
+ *
+ * @param integer $p_queue_id Queue item ID
+ * @param string $p_reason Moderator's reason, may be empty
+ * @param boolean $p_enable_reporter Also re-enable the reporter's account; the
+ *     caller must have checked moderate_can_enable_reporter()
+ * @return void
+ */
+function moderate_queue_restore( $p_queue_id, $p_reason = '', $p_enable_reporter = false ) {
+	$t_item = moderate_queue_get( $p_queue_id );
+
+	moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_PENDING, 'restore', $p_reason );
+
+	if( $p_enable_reporter ) {
+		user_set_field( (int)$t_item['reporter_id'], 'enabled', true );
+	}
 }
 
 /**
  * Auto-delete old moderated entries (30+ days old)
- * Removes approved, rejected, and spam entries that were moderated 30+ days ago
- * Pending entries are never automatically deleted
+ * Removes entries of any status but pending that were last moderated 30+ days
+ * ago, with their action log. Pending entries are never automatically deleted.
  */
 function moderate_queue_cleanup() {
 	$t_queue_table = plugin_table( 'queue', 'Moderate' );
@@ -883,18 +990,25 @@ function moderate_queue_cleanup() {
 	# Calculate timestamp for 30 days ago
 	$t_cutoff_date = db_now() - ( 30 * 24 * 60 * 60 );
 
-	# Delete all moderated entries (approved, rejected, spam) that were moderated 30+ days ago
-	# Pending entries are kept indefinitely
+	# Delete all moderated entries that were last moderated 30+ days ago.
+	# Pending entries are kept indefinitely.
 	$t_query = "DELETE FROM $t_queue_table
-				WHERE status IN (" . db_param() . ", " . db_param() . ", " . db_param() . ")
+				WHERE status != " . db_param() . "
 				AND date_moderated < " . db_param();
+	db_query( $t_query, array( MODERATE_STATUS_PENDING, $t_cutoff_date ) );
 
-	db_query( $t_query, array(
-		MODERATE_STATUS_APPROVED,
-		MODERATE_STATUS_REJECTED,
-		MODERATE_STATUS_SPAM,
-		$t_cutoff_date
-	) );
+	moderate_action_log_purge();
+}
+
+/**
+ * Delete action log entries whose queue item no longer exists
+ *
+ * @return void
+ */
+function moderate_action_log_purge() {
+	$t_queue_table = plugin_table( 'queue', 'Moderate' );
+	$t_action_table = plugin_table( 'action', 'Moderate' );
+	db_query( "DELETE FROM $t_action_table WHERE queue_id NOT IN ( SELECT id FROM $t_queue_table )" );
 }
 
 /**
@@ -909,6 +1023,7 @@ function moderate_queue_delete_by_project( $p_project_id ) {
 	# Delete all moderation entries for this project
 	$t_query = "DELETE FROM $t_queue_table WHERE project_id = " . db_param();
 	db_query( $t_query, array( $p_project_id ) );
+	moderate_action_log_purge();
 }
 
 /**
@@ -923,15 +1038,17 @@ function moderate_queue_delete_by_user( $p_user_id ) {
 	# Delete all moderation entries reported by this user
 	$t_query = "DELETE FROM $t_queue_table WHERE reporter_id = " . db_param();
 	db_query( $t_query, array( $p_user_id ) );
+	moderate_action_log_purge();
 }
 
 /**
  * Send email notification to reporter when their submission is rejected
  *
  * @param array $p_item Queue item data
+ * @param string $p_reason Moderator's reason, included when include_reason_in_emails is ON
  * @return void
  */
-function moderate_email_notify_rejection( $p_item ) {
+function moderate_email_notify_rejection( $p_item, $p_reason = '' ) {
 	# Check if email notifications are enabled globally
 	if( OFF == config_get( 'enable_email_notification' ) ) {
 		log_event( LOG_EMAIL_VERBOSE, 'email notifications disabled.' );
@@ -974,6 +1091,11 @@ function moderate_email_notify_rejection( $p_item ) {
 	if( moderate_config_get( 'include_moderator_in_emails' ) ) {
 		$t_moderator = user_get_name( auth_get_current_user_id() );
 		$t_body .= plugin_lang_get( 'email_moderator', 'Moderate' ) . ': ' . $t_moderator . "\n";
+	}
+
+	# Include the moderator's reason if configured
+	if( !is_blank( $p_reason ) && moderate_config_get( 'include_reason_in_emails' ) == ON ) {
+		$t_body .= plugin_lang_get( 'email_reason', 'Moderate' ) . ': ' . $p_reason . "\n";
 	}
 
 	$t_body .= "\n";

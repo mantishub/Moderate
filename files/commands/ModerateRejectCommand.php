@@ -34,6 +34,9 @@ use Mantis\Exceptions\ClientException;
  * {
  *   "query": {
  *     "queue_id": 123
+ *   },
+ *   "payload": {
+ *     "reason": "optional, up to 1000 characters"
  *   }
  * }
  */
@@ -49,6 +52,12 @@ class ModerateRejectCommand extends Command {
 	 * @var array
 	 */
 	private $queue_item;
+
+	/**
+	 * Moderator's reason, may be empty
+	 * @var string
+	 */
+	private $reason;
 
 	/**
 	 * Constructor
@@ -81,6 +90,8 @@ class ModerateRejectCommand extends Command {
 
 		# The action must be allowed in the item's current status
 		moderate_ensure_action_allowed( $this->queue_item, 'reject' );
+
+		$this->reason = moderate_reason_validate( $this->payload( 'reason', null ) );
 	}
 
 	/**
@@ -90,7 +101,7 @@ class ModerateRejectCommand extends Command {
 	 */
 	protected function process() {
 		# Reject the item
-		moderate_queue_reject( $this->queue_id );
+		moderate_queue_reject( $this->queue_id, $this->reason );
 
 		return array(
 			'queue_id' => $this->queue_id,

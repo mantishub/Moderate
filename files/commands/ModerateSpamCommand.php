@@ -34,6 +34,9 @@ use Mantis\Exceptions\ClientException;
  * {
  *   "query": {
  *     "queue_id": 123
+ *   },
+ *   "payload": {
+ *     "reason": "optional, up to 1000 characters"
  *   }
  * }
  */
@@ -49,6 +52,12 @@ class ModerateSpamCommand extends Command {
 	 * @var array
 	 */
 	private $queue_item;
+
+	/**
+	 * Moderator's reason, may be empty
+	 * @var string
+	 */
+	private $reason;
 
 	/**
 	 * Constructor
@@ -89,6 +98,8 @@ class ModerateSpamCommand extends Command {
 
 		# The action must be allowed in the item's current status
 		moderate_ensure_action_allowed( $this->queue_item, 'spam' );
+
+		$this->reason = moderate_reason_validate( $this->payload( 'reason', null ) );
 	}
 
 	/**
@@ -98,7 +109,7 @@ class ModerateSpamCommand extends Command {
 	 */
 	protected function process() {
 		# Mark the item and all pending items from same user as spam
-		$t_spam_count = moderate_queue_spam( $this->queue_id );
+		$t_spam_count = moderate_queue_spam( $this->queue_id, $this->reason );
 
 		return array(
 			'queue_id' => $this->queue_id,
