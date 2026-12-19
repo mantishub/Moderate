@@ -18,15 +18,144 @@
  * @copyright Copyright 2002  MantisBT Team - mantisbt-dev@lists.sourceforge.net
  */
 
+
+use Mantis\Exceptions\ClientException;
+
 /**
- * Get the project_id query parameter
+ * Get an integer query parameter
  *
  * @param \Slim\Http\Request $p_request The request
- * @return integer|null Project ID, or null for the current project
+ * @param string $p_name Parameter name
+ * @param integer $p_default Value when the parameter is missing
+ * @param integer $p_min Smallest allowed value
+ * @param integer $p_max Largest allowed value
+ * @return integer Parameter value
+ * @throws ClientException if the value isn't an integer within the range
  */
-function moderate_rest_project_id( $p_request ) {
-	$t_project_id = $p_request->getParam( 'project_id', null );
-	return $t_project_id === null ? null : (int)$t_project_id;
+function moderate_rest_int_param( $p_request, $p_name, $p_default, $p_min, $p_max ) {
+	$t_value = $p_request->getParam( $p_name, null );
+	if( $t_value === null || $t_value === '' ) {
+		return $p_default;
+	}
+
+	if( !is_numeric( $t_value ) || (int)$t_value != $t_value || $t_value < $p_min || $t_value > $p_max ) {
+		throw new ClientException(
+			"'$p_name' must be an integer from $p_min to $p_max",
+			ERROR_INVALID_FIELD_VALUE,
+			array( $p_name )
+		);
+	}
+
+	return (int)$t_value;
+}
+
+/**
+ * Get the statuses selected by the 'status' query parameter
+ *
+ * @param \Slim\Http\Request $p_request The request
+ * @return array Statuses (MODERATE_STATUS_* constants)
+ * @throws ClientException if the value isn't a known status filter
+ */
+function moderate_rest_statuses_param( $p_request ) {
+	$t_value = $p_request->getParam( 'status', 'pending' );
+	$t_codes = array_flip( moderate_status_names() );
+
+	if( $t_value === 'all' ) {
+		return array_values( $t_codes );
+	}
+
+	if( $t_value === 'moderated' ) {
+		return array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM );
+	}
+
+	if( !isset( $t_codes[$t_value] ) ) {
+		throw new ClientException(
+			"'status' must be one of: all, moderated, " . implode( ', ', array_keys( $t_codes ) ),
+			ERROR_INVALID_FIELD_VALUE,
+			array( 'status' )
+		);
+	}
+
+	return array( $t_codes[$t_value] );
+}
+
+/**
+ * Get a project as an id and name, for REST responses
+ *
+ * @param integer $p_project_id Project ID
+ * @return array Project reference
+ */
+function moderate_rest_project_ref( $p_project_id ) {
+	$t_ref = array( 'id' => (int)$p_project_id );
+	if( project_exists( $p_project_id ) ) {
+		$t_ref['name'] = project_get_name( $p_project_id );
+	}
+	return $t_ref;
+}
+
+/**
+ * Get a queue item as returned by the REST API
+ *
+ * The caller must already have checked that the user can moderate the item's
+ * project.
+ *
+ * @param array $p_item Queue item
+ * @return array Item for the REST response
+ */
+function moderate_rest_item( array $p_item ) {
+	$t_status = (int)$p_item['status'];
+	$t_status_names = moderate_status_names();
+
+	$t_result = array(
+		'id' => (int)$p_item['id'],
+		'type' => $p_item['type'],
+		'status' => array(
+			'name' => $t_status_names[$t_status] ?? 'unknown',
+			'label' => moderate_queue_get_status_name( $t_status ),
+		),
+		'project' => moderate_rest_project_ref( $p_item['project_id'] ),
+		'reporter' => mci_account_get_array_by_id( (int)$p_item['reporter_id'] ),
+		'submitted_at' => ApiObjectFactory::datetimeString( (int)$p_item['date_submitted'] ),
+	);
+
+	# A note's issue, with its summary when it still exists and the user can see it
+	if( $p_item['type'] === 'note' ) {
+		$t_issue_id = (int)$p_item['bug_id'];
+		$t_result['issue'] = array( 'id' => $t_issue_id );
+		if( bug_exists( $t_issue_id ) && access_has_bug_level( config_get( 'view_bug_threshold' ), $t_issue_id ) ) {
+			$t_result['issue']['summary'] = bug_get_field( $t_issue_id, 'summary' );
+		}
+	}
+
+	if( $t_status != MODERATE_STATUS_PENDING ) {
+		$t_result['moderator'] = mci_account_get_array_by_id( (int)$p_item['moderator_id'] );
+		$t_result['moderated_at'] = ApiObjectFactory::datetimeString( (int)$p_item['date_moderated'] );
+	}
+
+	# The issue or note as submitted
+	$t_result['content'] = $p_item['data'];
+	$t_result['actions'] = moderate_queue_item_actions( $p_item );
+
+	return $t_result;
+}
+
+/**
+ * Run a moderation command on the item in the route, and respond with the item
+ * as it is afterwards
+ *
+ * @param string $p_command Command class name
+ * @param array $p_args Route arguments, with the item ID in 'id'
+ * @return array Command result and the updated item, under 'item'
+ */
+function moderate_rest_run_command( $p_command, $p_args ) {
+	plugin_require_api( 'files/commands/' . $p_command . '.php', 'Moderate' );
+
+	$t_queue_id = (int)$p_args['id'];
+	$t_command = new $p_command( array( 'query' => array( 'queue_id' => $t_queue_id ) ) );
+	$t_result = $t_command->execute();
+	$t_result['item'] = moderate_rest_item( moderate_queue_get( $t_queue_id ) );
+
+	return $t_result;
 }
 
 /**
@@ -36,201 +165,111 @@ function moderate_rest_project_id( $p_request ) {
  * @return void
  */
 function moderate_rest_routes( \Slim\App $p_app ) {
-	$p_app->group( '/moderate', function() {
+	$p_app->group( plugin_route_group(), function() {
 		/**
-		 * Get pending moderation queue items
+		 * List queue items from the projects the user moderates
 		 *
-		 * GET /moderate/queue
-		 *
-		 * @return array List of pending items
+		 * GET /items?status=pending&project_id=0&page=1&page_size=50
 		 */
-		$this->get( '/queue', function( $request, $response ) {
-			# Items are filtered to the projects the user can moderate
+		$this->get( '/items', function( $request, $response ) {
 			moderate_ensure_moderator();
 
-			# Get optional project filter
-			$t_project_id = moderate_rest_project_id( $request );
+			$t_statuses = moderate_rest_statuses_param( $request );
+			$t_project_id = moderate_rest_int_param( $request, 'project_id', ALL_PROJECTS, 0, PHP_INT_MAX );
+			$t_page = moderate_rest_int_param( $request, 'page', 1, 1, PHP_INT_MAX );
+			$t_page_size = moderate_rest_int_param( $request, 'page_size', 50, 1, 100 );
 
-			# Get pending items
-			$t_items = moderate_queue_get_pending( $t_project_id );
+			$t_result = moderate_queue_get_items( $t_project_id, $t_statuses, $t_page, $t_page_size );
 
-			# Format response
-			$t_result = array(
-				'items' => array()
-			);
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'items' => array_map( 'moderate_rest_item', $t_result['items'] ),
+				'total_count' => $t_result['total_count'],
+				'page' => $t_page,
+				'page_size' => $t_page_size,
+			) );
+		} );
 
-			foreach( $t_items as $t_item ) {
-				# Don't include serialized data in response
-				unset( $t_item['data'] );
-				$t_item['status_name'] = moderate_queue_get_status_name( $t_item['status'] );
-				$t_result['items'][] = $t_item;
+		/**
+		 * Get one queue item
+		 *
+		 * GET /items/{id}
+		 */
+		$this->get( '/items/{id}', function( $request, $response, $args ) {
+			$t_item = moderate_queue_get_for_moderation( (int)$args['id'] );
+
+			return $response->withStatus( HTTP_STATUS_SUCCESS )
+				->withJson( array( 'item' => moderate_rest_item( $t_item ) ) );
+		} );
+
+		/**
+		 * Approve an item: create the issue or note as its reporter
+		 *
+		 * POST /items/{id}/approve
+		 */
+		$this->post( '/items/{id}/approve', function( $request, $response, $args ) {
+			$t_result = moderate_rest_run_command( 'ModerateApproveCommand', $args );
+
+			$t_body = array( 'item' => $t_result['item'], 'issue' => array( 'id' => (int)$t_result['bug_id'] ) );
+			if( $t_result['type'] === 'note' ) {
+				$t_body['note'] = array( 'id' => (int)$t_result['result_id'] );
 			}
 
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( $t_body );
+		} );
 
 		/**
-		 * Get moderation history
+		 * Reject an item
 		 *
-		 * GET /moderate/history
-		 *
-		 * @return array List of historical items
+		 * POST /items/{id}/reject
 		 */
-		$this->get( '/history', function( $request, $response ) {
-			# Items are filtered to the projects the user can moderate
-			moderate_ensure_moderator();
-
-			# Get optional parameters
-			$t_project_id = moderate_rest_project_id( $request );
-			$t_limit = (int)$request->getParam( 'limit', 50 );
-
-			# Get history
-			$t_items = moderate_queue_get_history( $t_project_id, $t_limit );
-
-			# Format response
-			$t_result = array(
-				'items' => array()
-			);
-
-			foreach( $t_items as $t_item ) {
-				# Don't include serialized data in response
-				unset( $t_item['data'] );
-				$t_item['status_name'] = moderate_queue_get_status_name( $t_item['status'] );
-				$t_result['items'][] = $t_item;
-			}
+		$this->post( '/items/{id}/reject', function( $request, $response, $args ) {
+			$t_result = moderate_rest_run_command( 'ModerateRejectCommand', $args );
 
 			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
+				->withJson( array( 'item' => $t_result['item'] ) );
+		} );
 
 		/**
-		 * Approve a moderated item
+		 * Mark an item, and the reporter's other items that aren't approved, as
+		 * spam, and disable the reporter's account
 		 *
-		 * POST /moderate/approve/{queue_id}
-		 *
-		 * @param integer $queue_id Queue item ID
-		 * @return array Approval result
+		 * POST /items/{id}/spam
 		 */
-		$this->post( '/approve/{queue_id}', function( $request, $response, $args ) {
-			$t_queue_id = (int)$args['queue_id'];
+		$this->post( '/items/{id}/spam', function( $request, $response, $args ) {
+			$t_result = moderate_rest_run_command( 'ModerateSpamCommand', $args );
 
-			# Build command data
-			$t_data = array(
-				'query' => array(
-					'queue_id' => $t_queue_id
-				)
-			);
-
-			# Execute command
-			plugin_require_api( 'files/commands/ModerateApproveCommand.php', 'Moderate' );
-			$t_command = new ModerateApproveCommand( $t_data );
-			$t_result = $t_command->execute();
-
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'item' => $t_result['item'],
+				'spam_count' => (int)$t_result['spam_count'],
+			) );
+		} );
 
 		/**
-		 * Reject a moderated item
+		 * Delete an item from the queue
 		 *
-		 * POST /moderate/reject/{queue_id}
-		 *
-		 * @param integer $queue_id Queue item ID
-		 * @return array Rejection result
+		 * DELETE /items/{id}
 		 */
-		$this->post( '/reject/{queue_id}', function( $request, $response, $args ) {
-			$t_queue_id = (int)$args['queue_id'];
-
-			# Build command data
-			$t_data = array(
-				'query' => array(
-					'queue_id' => $t_queue_id
-				)
-			);
-
-			# Execute command
-			plugin_require_api( 'files/commands/ModerateRejectCommand.php', 'Moderate' );
-			$t_command = new ModerateRejectCommand( $t_data );
-			$t_result = $t_command->execute();
-
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
-
-		/**
-		 * Mark a queue item and all pending items from same user as spam
-		 *
-		 * POST /moderate/spam/{queue_id}
-		 *
-		 * @return array Result with spam count
-		 */
-		$this->post( '/spam/{queue_id}', function( $request, $response, $args ) {
-			$t_queue_id = isset( $args['queue_id'] ) ? (int)$args['queue_id'] : 0;
-
-			# Build command data
-			$t_data = array(
-				'query' => array(
-					'queue_id' => $t_queue_id
-				)
-			);
-
-			# Execute command
-			plugin_require_api( 'files/commands/ModerateSpamCommand.php', 'Moderate' );
-			$t_command = new ModerateSpamCommand( $t_data );
-			$t_result = $t_command->execute();
-
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
-
-		/**
-		 * Delete a moderated queue item
-		 *
-		 * DELETE /moderate/{queue_id}
-		 *
-		 * @return array Result
-		 */
-		$this->delete( '/{queue_id}', function( $request, $response, $args ) {
-			$t_queue_id = isset( $args['queue_id'] ) ? (int)$args['queue_id'] : 0;
-
-			# Build command data
-			$t_data = array(
-				'query' => array(
-					'queue_id' => $t_queue_id
-				)
-			);
-
-			# Execute command
+		$this->delete( '/items/{id}', function( $request, $response, $args ) {
 			plugin_require_api( 'files/commands/ModerateDeleteCommand.php', 'Moderate' );
-			$t_command = new ModerateDeleteCommand( $t_data );
-			$t_result = $t_command->execute();
+			$t_command = new ModerateDeleteCommand( array( 'query' => array( 'queue_id' => (int)$args['id'] ) ) );
+			$t_command->execute();
 
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( $t_result );
-		});
+			return $response->withStatus( HTTP_STATUS_NO_CONTENT );
+		} );
 
 		/**
-		 * Get queue item statistics
+		 * Count pending items in the projects the user moderates
 		 *
-		 * GET /moderate/stats
-		 *
-		 * @return array Statistics
+		 * GET /stats?project_id=0
 		 */
 		$this->get( '/stats', function( $request, $response ) {
-			# Items are filtered to the projects the user can moderate
 			moderate_ensure_moderator();
 
-			# Get optional project filter
-			$t_project_id = moderate_rest_project_id( $request );
+			$t_project_id = moderate_rest_int_param( $request, 'project_id', ALL_PROJECTS, 0, PHP_INT_MAX );
 
-			# Count pending items
-			$t_pending_count = moderate_queue_count_pending( $t_project_id );
-
-			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( array(
-					'pending_count' => $t_pending_count
-				) );
-		});
-	});
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'pending_count' => (int)moderate_queue_count_pending( $t_project_id ),
+			) );
+		} );
+	} );
 }
