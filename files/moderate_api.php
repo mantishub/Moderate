@@ -50,12 +50,14 @@ use Mantis\Exceptions\ClientException;
  * and commands, where Moderate isn't the current plugin.
  *
  * @param string $p_option Option name, without the plugin prefix
+ * @param integer|null $p_project_id Project whose value to get, or null for the
+ *     current project
  * @return mixed Option value
  */
-function moderate_config_get( $p_option ) {
+function moderate_config_get( $p_option, $p_project_id = null ) {
 	plugin_push_current( 'Moderate' );
 	try {
-		return plugin_config_get( $p_option );
+		return plugin_config_get( $p_option, null, false, null, $p_project_id );
 	} finally {
 		plugin_pop_current();
 	}
@@ -80,7 +82,7 @@ function moderate_get_moderated_project_ids( $p_user_id = null ) {
  * @return boolean True if the user can moderate the project's items
  */
 function moderate_can_moderate_project( $p_project_id, $p_user_id = null ) {
-	$t_threshold = moderate_config_get( 'moderate_threshold' );
+	$t_threshold = moderate_config_get( 'moderate_threshold', $p_project_id );
 	return access_has_project_level( $t_threshold, $p_project_id, $p_user_id );
 }
 
@@ -176,7 +178,7 @@ function moderate_should_bypass_issue( $p_project_id, $p_user_id = null ) {
 	}
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $p_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold', $p_project_id ), $p_project_id, $p_user_id ) ) {
 		return true;
 	}
 
@@ -210,7 +212,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 	$t_project_id = bug_get_field( $p_issue_id, 'project_id' );
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $t_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold', $t_project_id ), $t_project_id, $p_user_id ) ) {
 		return true;
 	}
 
@@ -234,7 +236,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 }
 
 /**
- * Add an item to the moderation queue
+ * Add an item to the moderation queue, and signal EVENT_MODERATE_SUBMITTED
  *
  * @param string $p_type Type of item ('issue' or 'note')
  * @param integer $p_bug_id Bug ID (for notes, the parent bug)
@@ -278,7 +280,10 @@ function moderate_queue_add( $p_type, $p_bug_id, $p_data ) {
 		)
 	);
 
-	return db_insert_id( $t_queue_table );
+	$t_queue_id = db_insert_id( $t_queue_table );
+	event_signal( 'EVENT_MODERATE_SUBMITTED', array( $t_queue_id ) );
+
+	return $t_queue_id;
 }
 
 /**
@@ -473,7 +478,8 @@ function moderate_queue_reject( $p_queue_id, $p_reason = '' ) {
 }
 
 /**
- * Change the status of a queue item, and add the change to its action log
+ * Change the status of a queue item, add the change to its action log, and
+ * signal EVENT_MODERATE_ACTION
  *
  * @param integer $p_queue_id Queue item ID
  * @param integer $p_status New status (MODERATE_STATUS_* constant)
@@ -502,6 +508,8 @@ function moderate_queue_update_status( $p_queue_id, $p_status, $p_action, $p_rea
 		(int)$p_queue_id, $p_action, $t_from_status, (int)$p_status,
 		auth_get_current_user_id(), (string)$p_reason, db_now()
 	) );
+
+	event_signal( 'EVENT_MODERATE_ACTION', array( (int)$p_queue_id, $p_action, (string)$p_reason ) );
 }
 
 /**

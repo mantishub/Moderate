@@ -121,6 +121,31 @@ print_submenu( array(
 <div class="space-10"></div>
 
 <?php
+$t_guidelines = (string)moderate_config_get( 'guidelines' );
+if( $f_view !== 'history' && $t_guidelines !== '' ) {
+?>
+<div id="moderate-guidelines" class="widget-box widget-color-blue2 collapsed">
+	<div class="widget-header widget-header-small">
+		<h4 class="widget-title lighter">
+			<?php print_icon( 'fa-book', 'ace-icon' ); ?>
+			<?php echo plugin_lang_get( 'guidelines' ) ?>
+		</h4>
+		<div class="widget-toolbar">
+			<a data-action="collapse" href="#">
+				<?php print_icon( 'fa-chevron-down', '1 ace-icon bigger-125' ); ?>
+			</a>
+		</div>
+	</div>
+	<div class="widget-body">
+		<div class="widget-main">
+			<?php echo string_display_links( $t_guidelines ) ?>
+		</div>
+	</div>
+</div>
+<div class="space-10"></div>
+<?php
+}
+
 if( $f_view === 'history' ) {
 ?>
 <div class="widget-box widget-color-blue2">

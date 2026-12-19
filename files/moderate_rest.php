@@ -294,6 +294,25 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		} );
 
 		/**
+		 * Get the moderation guidelines, in Markdown, for a project or for all
+		 * projects
+		 *
+		 * GET /guidelines?project_id=0
+		 */
+		$this->get( '/guidelines', function( $request, $response ) {
+			moderate_ensure_moderator();
+
+			$t_project_id = moderate_rest_int_param( $request, 'project_id', ALL_PROJECTS, 0, PHP_INT_MAX );
+			if( $t_project_id != ALL_PROJECTS && !moderate_can_moderate_project( $t_project_id ) ) {
+				throw new ClientException( 'Access denied to the project\'s moderation queue', ERROR_ACCESS_DENIED );
+			}
+
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'guidelines' => (string)moderate_config_get( 'guidelines', $t_project_id ),
+			) );
+		} );
+
+		/**
 		 * Count pending items in the projects the user moderates
 		 *
 		 * GET /stats?project_id=0

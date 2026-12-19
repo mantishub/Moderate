@@ -76,6 +76,14 @@ When enabled, a rejection email includes the reason the moderator gave, if any.
 
 **Default**: OFF
 
+### Moderation Guidelines
+
+What moderators should approve, reject or mark as spam, in Markdown. They're shown above the
+Pending and All views, and returned by `GET /guidelines`, so tools that moderate through the
+REST API can follow them.
+
+**Default**: empty
+
 ## Auto-Approval / Bypass Moderation Rules
 
 The plugin automatically bypasses moderation in the following scenarios, meaning the issue or note is
@@ -298,6 +306,20 @@ Each action takes an optional JSON body with a `reason`, and responds with the i
 An action the item's status doesn't allow fails with HTTP 400. An item that doesn't exist,
 or that the caller can't moderate, returns HTTP 404 (HTTP 400 on MantisBT 2.28).
 
+### Guidelines
+
+```bash
+GET /api/rest/plugins/Moderate/guidelines?project_id=0
+```
+
+`project_id` defaults to `0`, all projects. A project's guidelines differ only when the
+setting is overridden for that project. Asking for a project the caller can't moderate
+returns HTTP 403.
+
+```json
+{ "guidelines": "Approve bug reports about the product. Mark advertising as spam." }
+```
+
 ### Statistics
 
 ```bash
@@ -307,6 +329,18 @@ GET /api/rest/plugins/Moderate/stats?project_id=0
 ```json
 { "pending_count": 5 }
 ```
+
+## Events
+
+Other plugins can hook these events, for example to notify moderators or tools:
+
+| Event | When | Parameters |
+|---|---|---|
+| `EVENT_MODERATE_SUBMITTED` | A submission was added to the queue | Queue item ID |
+| `EVENT_MODERATE_ACTION` | An action changed an item's status | Queue item ID, action (`approve`, `reject`, `spam`, `delete` or `restore`), reason (may be empty) |
+| `EVENT_MODERATE_SPAM` | An item was marked as spam | The queue item |
+
+Marking an item as spam signals `EVENT_MODERATE_ACTION` for each item it marks.
 
 ## Limitations
 
