@@ -309,8 +309,12 @@ or that the caller can't moderate, returns HTTP 404 (HTTP 400 on MantisBT 2.28).
 ### Guidelines
 
 ```bash
-GET /api/rest/plugins/Moderate/guidelines
+GET /api/rest/plugins/Moderate/guidelines?project_id=0
 ```
+
+`project_id` defaults to `0`, all projects. A project's guidelines differ only when the
+setting is overridden for that project. Asking for a project the caller can't moderate
+returns HTTP 403.
 
 ```json
 { "guidelines": "Approve bug reports about the product. Mark advertising as spam." }

@@ -50,12 +50,14 @@ use Mantis\Exceptions\ClientException;
  * and commands, where Moderate isn't the current plugin.
  *
  * @param string $p_option Option name, without the plugin prefix
+ * @param integer|null $p_project_id Project whose value to get, or null for the
+ *     current project
  * @return mixed Option value
  */
-function moderate_config_get( $p_option ) {
+function moderate_config_get( $p_option, $p_project_id = null ) {
 	plugin_push_current( 'Moderate' );
 	try {
-		return plugin_config_get( $p_option );
+		return plugin_config_get( $p_option, null, false, null, $p_project_id );
 	} finally {
 		plugin_pop_current();
 	}
@@ -80,7 +82,7 @@ function moderate_get_moderated_project_ids( $p_user_id = null ) {
  * @return boolean True if the user can moderate the project's items
  */
 function moderate_can_moderate_project( $p_project_id, $p_user_id = null ) {
-	$t_threshold = moderate_config_get( 'moderate_threshold' );
+	$t_threshold = moderate_config_get( 'moderate_threshold', $p_project_id );
 	return access_has_project_level( $t_threshold, $p_project_id, $p_user_id );
 }
 
@@ -176,7 +178,7 @@ function moderate_should_bypass_issue( $p_project_id, $p_user_id = null ) {
 	}
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $p_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold', $p_project_id ), $p_project_id, $p_user_id ) ) {
 		return true;
 	}
 
@@ -210,7 +212,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 	$t_project_id = bug_get_field( $p_issue_id, 'project_id' );
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $t_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold', $t_project_id ), $t_project_id, $p_user_id ) ) {
 		return true;
 	}
 
