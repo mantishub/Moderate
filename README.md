@@ -57,6 +57,19 @@ When enabled, reporters will receive an email notification when their submission
 
 **Default**: ON
 
+### Auto-Approve After Approved Entries
+
+Users with at least this many approved issues and notes skip moderation. See
+"Proven track record" below.
+
+**Default**: 0 (off)
+
+### Include Moderator Name in Rejection and Spam Emails
+
+When enabled, rejection and spam emails name the moderator who took the action.
+
+**Default**: OFF
+
 ### Include Moderator's Reason in Rejection Emails
 
 When enabled, a rejection email includes the reason the moderator gave, if any.
@@ -107,9 +120,9 @@ threshold can add notes to their own issues without moderation.
 
 ### 3. Proven track record
 
-A user who has more than N entries (issues or notes) that were already approved in the past,
-will be auto-approved for future submissions.
-
+A user with at least N approved entries (issues and notes) has future submissions approved
+automatically, where N is the "Auto-Approve After Approved Entries" setting. It's off when
+N is 0.
 ## Project-Based Access Control
 
 Moderation access is enforced on a per-project basis:
