@@ -137,6 +137,10 @@ function moderate_rest_item( array $p_item, $p_include_log = false ) {
 	$t_result['content'] = $p_item['data'];
 	$t_result['actions'] = moderate_queue_item_actions( $p_item );
 
+	# Whether restoring the item can also re-enable its reporter
+	$t_result['can_enable_reporter'] = in_array( 'restore', $t_result['actions'] )
+		&& moderate_can_enable_reporter( (int)$p_item['reporter_id'] );
+
 	if( $p_include_log ) {
 		$t_result['log'] = array();
 		foreach( moderate_queue_get_log( $p_item['id'] ) as $t_entry ) {

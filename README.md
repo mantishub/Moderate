@@ -251,7 +251,8 @@ Pending items come newest submission first, and other items newest moderation fi
       "submitted_at": "2026-12-19T04:47:29+00:00",
       "issue": { "id": 42, "summary": "Login page is blank" },
       "content": { "text": "Same here on Firefox." },
-      "actions": [ "approve", "reject", "spam", "delete" ]
+      "actions": [ "approve", "reject", "spam", "delete" ],
+      "can_enable_reporter": false
     }
   ],
   "total_count": 1,
@@ -268,6 +269,8 @@ Pending items come newest submission first, and other items newest moderation fi
 - `actions` lists what the caller can do to the item now, following the rules under
   Moderation Actions above. Approved items have none, and `spam` needs the Manage Users
   access level.
+- `can_enable_reporter` is true when the item can be restored, its reporter is disabled, and
+  the caller can re-enable them with `"enable_reporter": true`.
 
 ### Get one item
 
