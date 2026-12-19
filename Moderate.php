@@ -235,23 +235,15 @@ class ModeratePlugin extends MantisPlugin {
 	 * @return array
 	 */
 	function menu_manage( $p_event ) {
-		# Check if plugin schema is installed before accessing database
-		#if( !db_table_exists( plugin_table( 'queue' ) ) ) {
-		#	return array();
-		#}
-
-		# Only show to users who can approve
+		# Only show to users who can moderate the current project, or any project
+		# when All Projects is selected
 		$t_project_id = helper_get_current_project();
-		$t_user_id = auth_get_current_user_id();
-
 		if( $t_project_id == ALL_PROJECTS ) {
-			if( !access_has_global_level( plugin_config_get( 'moderate_threshold' ), $t_user_id ) ) {
+			if( empty( moderate_get_moderated_project_ids() ) ) {
 				return array();
 			}
-		} else {
-			if( !access_has_project_level( plugin_config_get( 'moderate_threshold' ), $t_project_id, $t_user_id ) ) {
-				return array();
-			}
+		} else if( !moderate_can_moderate_project( $t_project_id ) ) {
+			return array();
 		}
 
 		$t_page = plugin_page( 'queue' );

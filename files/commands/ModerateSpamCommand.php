@@ -76,16 +76,6 @@ class ModerateSpamCommand extends Command {
 			);
 		}
 
-		# Check if user has permission to mark as spam
-		# Requires both moderate_threshold and manage users access
-		$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-		if( !access_has_global_level( $t_approve_threshold ) ) {
-			throw new ClientException(
-				'Access denied to mark items as spam (moderation access required)',
-				ERROR_ACCESS_DENIED
-			);
-		}
-
 		# Check if user has manage users access level
 		if( !access_has_global_level( config_get( 'manage_user_threshold' ) ) ) {
 			throw new ClientException(
@@ -94,8 +84,8 @@ class ModerateSpamCommand extends Command {
 			);
 		}
 
-		# Verify the queue item exists
-		$this->queue_item = moderate_queue_get( $this->queue_id );
+		# Get the item, which must be in a project the user can moderate
+		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
 
 		# Note: We don't check if it's pending because we want to allow
 		# marking already processed items as spam if needed

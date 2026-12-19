@@ -58,6 +58,87 @@ function moderate_config_get( $p_option ) {
 }
 
 /**
+ * Get the ids of the projects a user can moderate
+ *
+ * @param integer|null $p_user_id User ID (defaults to current user)
+ * @return array Project ids
+ */
+function moderate_get_moderated_project_ids( $p_user_id = null ) {
+	$t_threshold = moderate_config_get( 'moderate_threshold' );
+	return access_project_array_filter( $t_threshold, null, $p_user_id );
+}
+
+/**
+ * Check if a user can moderate items in a project
+ *
+ * @param integer $p_project_id Project ID
+ * @param integer|null $p_user_id User ID (defaults to current user)
+ * @return boolean True if the user can moderate the project's items
+ */
+function moderate_can_moderate_project( $p_project_id, $p_user_id = null ) {
+	$t_threshold = moderate_config_get( 'moderate_threshold' );
+	return access_has_project_level( $t_threshold, $p_project_id, $p_user_id );
+}
+
+/**
+ * Ensure the current user can moderate at least one project
+ *
+ * @return void
+ * @throws ClientException if the user can't moderate any project
+ */
+function moderate_ensure_moderator() {
+	if( empty( moderate_get_moderated_project_ids() ) ) {
+		throw new ClientException( 'Access denied to the moderation queue', ERROR_ACCESS_DENIED );
+	}
+}
+
+/**
+ * Get a queue item that the current user can moderate
+ *
+ * A missing item and an item in a project the user can't moderate both report
+ * that the item was not found, so the response doesn't reveal which items exist.
+ *
+ * @param integer $p_queue_id Queue item ID
+ * @return array Queue item data
+ * @throws ClientException if the user can't moderate any project, or the item
+ *     doesn't exist or is in a project the user can't moderate
+ */
+function moderate_queue_get_for_moderation( $p_queue_id ) {
+	moderate_ensure_moderator();
+
+	$t_item = moderate_queue_get( $p_queue_id );
+	if( !moderate_can_moderate_project( $t_item['project_id'] ) ) {
+		moderate_error_item_not_found( $p_queue_id );
+	}
+
+	return $t_item;
+}
+
+/**
+ * Throw the error for a queue item that doesn't exist
+ *
+ * @param integer $p_queue_id Queue item ID
+ * @return void
+ * @throws ClientException always
+ */
+function moderate_error_item_not_found( $p_queue_id ) {
+	# ERROR_PLUGIN_ENTITY_NOT_FOUND (HTTP 404) is defined from MantisBT 2.29
+	if( defined( 'ERROR_PLUGIN_ENTITY_NOT_FOUND' ) ) {
+		throw new ClientException(
+			"Moderation queue item $p_queue_id not found",
+			ERROR_PLUGIN_ENTITY_NOT_FOUND,
+			array( 'queue item ' . $p_queue_id )
+		);
+	}
+
+	throw new ClientException(
+		"Moderation queue item $p_queue_id not found",
+		ERROR_INVALID_FIELD_VALUE,
+		array( 'queue_id' )
+	);
+}
+
+/**
  * Count approved entries (issues + notes) for a user
  *
  * @param integer $p_user_id User ID
@@ -358,7 +439,7 @@ function moderate_queue_get( $p_queue_id ) {
 	$t_result = db_query( $t_query, array( $p_queue_id ) );
 
 	if( !$t_row = db_fetch_array( $t_result ) ) {
-		trigger_error( ERROR_PLUGIN_GENERIC, ERROR );
+		moderate_error_item_not_found( $p_queue_id );
 	}
 
 	$t_row['data'] = json_decode( $t_row['data'], true );
