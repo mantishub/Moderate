@@ -18,38 +18,52 @@
  * @copyright Copyright 2002  MantisBT Team - mantisbt-dev@lists.sourceforge.net
  */
 
+/**
+ * Take a moderation action on a queue item from the queue page
+ */
+
 require_api( 'form_api.php' );
 require_api( 'gpc_api.php' );
 require_api( 'helper_api.php' );
 require_api( 'print_api.php' );
 
-# Get parameters
-$f_queue_id = gpc_get_int( 'id' );
-$f_reason = gpc_get_string( 'reason', '' );
-$f_moderated = gpc_get_int( 'moderated', 0 );
-
-# Verify form token
-form_security_validate( 'plugin_Moderate_reject' );
-
-# Build command data
-$t_data = array(
-	'query' => array(
-		'queue_id' => $f_queue_id
-	),
-	'payload' => array(
-		'reason' => $f_reason
-	)
+$t_commands = array(
+	'approve' => 'ModerateApproveCommand',
+	'reject' => 'ModerateRejectCommand',
+	'spam' => 'ModerateSpamCommand',
+	'delete' => 'ModerateDeleteCommand',
+	'restore' => 'ModerateRestoreCommand',
 );
 
-# Execute command
-plugin_require_api( 'files/commands/ModerateRejectCommand.php' );
-$t_command = new ModerateRejectCommand( $t_data );
+$f_queue_id = gpc_get_int( 'id' );
+$f_action = gpc_get_string( 'action' );
+$f_reason = gpc_get_string( 'reason', '' );
+$f_enable_reporter = gpc_get_bool( 'enable_reporter', false );
+$f_moderated = gpc_get_int( 'moderated', 0 );
+
+form_security_validate( 'plugin_Moderate_action' );
+
+if( !isset( $t_commands[$f_action] ) ) {
+	error_parameters( 'action' );
+	trigger_error( ERROR_INVALID_FIELD_VALUE, ERROR );
+}
+
+$t_payload = array( 'reason' => $f_reason );
+if( $f_action === 'restore' ) {
+	$t_payload['enable_reporter'] = $f_enable_reporter;
+}
+
+$t_command_class = $t_commands[$f_action];
+plugin_require_api( 'files/commands/' . $t_command_class . '.php' );
+$t_command = new $t_command_class( array(
+	'query' => array( 'queue_id' => $f_queue_id ),
+	'payload' => $t_payload,
+) );
 $t_command->execute();
 
-# Clear form token
-form_security_purge( 'plugin_Moderate_reject' );
+form_security_purge( 'plugin_Moderate_action' );
 
-# Redirect back to queue with moderated parameter
+# Back to the queue, keeping the moderated items toggle
 $t_redirect_url = plugin_page( 'queue', /* redirect */ true );
 if( $f_moderated ) {
 	$t_redirect_url .= '&moderated=1';

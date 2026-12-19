@@ -36,6 +36,7 @@ $s_plugin_Moderate_status_pending = 'Pending';
 $s_plugin_Moderate_status_approved = 'Approved';
 $s_plugin_Moderate_status_rejected = 'Rejected';
 $s_plugin_Moderate_status_spam = 'Spam';
+$s_plugin_Moderate_status_deleted = 'Deleted';
 $s_plugin_Moderate_status_unknown = 'Unknown';
 
 # Actions
@@ -46,6 +47,18 @@ $s_plugin_Moderate_queue_toggle_json = 'Show/Hide Raw Data';
 $s_plugin_Moderate_spam_confirm = 'Mark this item and all pending items from the same user as spam?';
 $s_plugin_Moderate_delete = 'Delete';
 $s_plugin_Moderate_delete_confirm = 'Delete this item from the queue?';
+$s_plugin_Moderate_restore = 'Restore';
+$s_plugin_Moderate_enable_reporter = 'Re-enable the reporter';
+$s_plugin_Moderate_reason = 'Reason (optional)';
+
+# Action log
+$s_plugin_Moderate_log_title = 'Action Log';
+$s_plugin_Moderate_log_entry = '%1$s by %2$s on %3$s';
+$s_plugin_Moderate_action_approve = 'Approved';
+$s_plugin_Moderate_action_reject = 'Rejected';
+$s_plugin_Moderate_action_spam = 'Marked as spam';
+$s_plugin_Moderate_action_delete = 'Deleted';
+$s_plugin_Moderate_action_restore = 'Restored';
 
 # View options
 $s_plugin_Moderate_show_moderated = 'Show moderated items';
@@ -58,6 +71,7 @@ $s_plugin_Moderate_config_moderate_threshold = 'Moderator Access Level';
 $s_plugin_Moderate_config_bypass_threshold = 'Bypass Moderation Access Level';
 $s_plugin_Moderate_config_notify_on_reject = 'Notify Reporter on Rejection';
 $s_plugin_Moderate_config_notify_on_spam = 'Notify Reporter When Marked as Spam';
+$s_plugin_Moderate_config_include_reason_in_emails = 'Include Moderator\'s Reason in Rejection Emails';
 
 # Moderation notice
 $s_plugin_Moderate_moderation_notice = 'Your action will be submitted for moderation.';
@@ -71,4 +85,5 @@ $s_plugin_Moderate_email_spam_issue_subject = 'Your issue was marked as spam';
 $s_plugin_Moderate_email_spam_note_subject = 'Your note was marked as spam';
 $s_plugin_Moderate_email_spam_body = 'Your submission has been identified as spam. Your account has been disabled.';
 $s_plugin_Moderate_email_moderator = 'Moderator';
+$s_plugin_Moderate_email_reason = 'Reason';
 $s_plugin_Moderate_email_text = 'Note Text';

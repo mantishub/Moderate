@@ -252,6 +252,26 @@ if( empty( $t_items ) ) {
 					<?php endif; ?>
 				<?php endif; ?>
 
+				<?php $t_log = moderate_queue_get_log( $t_item['id'] ); ?>
+				<?php if( !empty( $t_log ) ): ?>
+					<div style="margin-top: 15px;">
+						<strong><?php echo plugin_lang_get( 'log_title' ) ?>:</strong>
+						<ul style="margin-top: 5px;">
+						<?php foreach( $t_log as $t_entry ): ?>
+							<li>
+								<?php echo sprintf( plugin_lang_get( 'log_entry' ),
+									plugin_lang_get( 'action_' . $t_entry['action'] ),
+									prepare_user_name( $t_entry['actor_id'] ),
+									date( $t_date_format, $t_entry['created_at'] ) ) ?>
+								<?php if( !is_blank( $t_entry['reason'] ) ): ?>
+									&mdash; <?php echo string_display_line( $t_entry['reason'] ) ?>
+								<?php endif; ?>
+							</li>
+						<?php endforeach; ?>
+						</ul>
+					</div>
+				<?php endif; ?>
+
 				<!-- Collapsible JSON Section -->
 				<div style="margin-top: 15px;">
 					<details>
@@ -262,36 +282,32 @@ if( empty( $t_items ) ) {
 					</details>
 				</div>
 			</div>
-			<div class="widget-toolbox padding-8 clearfix">
-				<div class="pull-right">
-				<?php if( in_array( 'approve', $t_actions ) ): ?>
-					<?php
-						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
-						$t_approve_url = plugin_page( 'approve' );
-						print_form_button( $t_approve_url, plugin_lang_get( 'approve' ), $t_action_args );
-					?>
-				<?php endif; ?>
-				<?php if( in_array( 'reject', $t_actions ) ): ?>
-					<?php
-						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
-						$t_reject_url = plugin_page( 'reject' );
-						print_form_button( $t_reject_url, plugin_lang_get( 'reject' ), $t_action_args );
-					?>
-				<?php endif; ?>
-				<?php if( in_array( 'spam', $t_actions ) ): ?>
-					<?php
-						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
-						$t_spam_url = plugin_page( 'spam' );
-						print_form_button( $t_spam_url, plugin_lang_get( 'spam' ), $t_action_args );
-					?>
-				<?php endif; ?>
-					<?php
-						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
-						$t_delete_url = plugin_page( 'delete' );
-						print_form_button( $t_delete_url, plugin_lang_get( 'delete' ), $t_action_args );
-					?>
+			<?php if( !empty( $t_actions ) ): ?>
+			<form method="post" action="<?php echo plugin_page( 'action' ) ?>" class="widget-toolbox padding-8 clearfix">
+				<?php echo form_security_field( 'plugin_Moderate_action' ) ?>
+				<input type="hidden" name="id" value="<?php echo (int)$t_item['id'] ?>" />
+				<input type="hidden" name="moderated" value="<?php echo (int)$f_show_moderated ?>" />
+				<div class="pull-left" style="width: 50%;">
+					<input type="text" name="reason" class="form-control input-sm"
+						maxlength="<?php echo MODERATE_REASON_MAX_LENGTH ?>"
+						placeholder="<?php echo plugin_lang_get( 'reason' ) ?>"
+						aria-label="<?php echo plugin_lang_get( 'reason' ) ?>" />
 				</div>
-			</div>
+				<div class="pull-right">
+					<?php if( in_array( 'restore', $t_actions ) && moderate_can_enable_reporter( (int)$t_item['reporter_id'] ) ): ?>
+						<label style="margin-right: 8px;">
+							<input type="checkbox" name="enable_reporter" class="ace" />
+							<span class="lbl"> <?php echo plugin_lang_get( 'enable_reporter' ) ?></span>
+						</label>
+					<?php endif; ?>
+					<?php foreach( $t_actions as $t_action ): ?>
+						<button type="submit" name="action" value="<?php echo $t_action ?>" class="btn btn-primary btn-white btn-round btn-sm">
+							<?php echo plugin_lang_get( $t_action ) ?>
+						</button>
+					<?php endforeach; ?>
+				</div>
+			</form>
+			<?php endif; ?>
 		</div>
 	</div>
 <?php

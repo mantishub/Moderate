@@ -74,6 +74,9 @@ class ModeratePlugin extends MantisPlugin {
 			# Include moderator name in rejection/spam email notifications
 			'include_moderator_in_emails' => OFF,
 
+			# Include the moderator's reason in rejection email notifications
+			'include_reason_in_emails' => OFF,
+
 			# Auto-approve submissions from users with N or more approved entries (issues + notes)
 			# Set to 0 to always require moderation regardless of history
 			'auto_approve_threshold' => 0,
@@ -112,6 +115,24 @@ class ModeratePlugin extends MantisPlugin {
 				'idx_moderate_project',
 				plugin_table( 'queue' ),
 				'project_id'
+			) ),
+
+			# Action log: every approve, reject, spam, delete and restore
+			array( 'CreateTableSQL', array( plugin_table( 'action' ), "
+				id					I		NOTNULL UNSIGNED AUTOINCREMENT PRIMARY,
+				queue_id			I		NOTNULL UNSIGNED,
+				action				C(16)	NOTNULL DEFAULT '',
+				from_status			I		NOTNULL UNSIGNED DEFAULT '0',
+				to_status			I		NOTNULL UNSIGNED DEFAULT '0',
+				actor_id			I		NOTNULL UNSIGNED DEFAULT '0',
+				reason				X		NOTNULL,
+				created_at			I		NOTNULL UNSIGNED DEFAULT '1'
+			", array( 'mysql' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', 'pgsql' => 'WITHOUT OIDS' ) ) ),
+
+			array( 'CreateIndexSQL', array(
+				'idx_moderate_action_queue',
+				plugin_table( 'action' ),
+				'queue_id'
 			) ),
 		);
 	}

@@ -57,6 +57,12 @@ When enabled, reporters will receive an email notification when their submission
 
 **Default**: ON
 
+### Include Moderator's Reason in Rejection Emails
+
+When enabled, a rejection email includes the reason the moderator gave, if any.
+
+**Default**: OFF
+
 ## Auto-Approval / Bypass Moderation Rules
 
 The plugin automatically bypasses moderation in the following scenarios, meaning the issue or note is
@@ -128,12 +134,16 @@ Moderation access is enforced on a per-project basis:
 
 #### Moderation Actions
 
-When reviewing items in the moderation queue, moderators have several actions available:
+When reviewing items in the moderation queue, moderators have several actions available. Each
+action takes an optional reason, of up to 1,000 characters, and is recorded in the item's
+action log with who took it and when.
 
 - **Approve**: Creates the issue or note. Email notifications are sent at this point.
-  This action is used for legitimate submissions.
+  This action is used for legitimate submissions. Pending, rejected and deleted items can be
+  approved. Approval is final, because the issue or note now exists; to undo it, edit or delete
+  the issue or note.
 
-- **Reject**: Marks the item as rejected without creating the issue or note. Use this for
+- **Reject**: Marks a pending item as rejected without creating the issue or note. Use this for
   items that don't meet quality standards, are duplicates, or are off-topic but are not spam.
   If email notifications are enabled, the reporter will receive an email explaining the rejection.
 
@@ -148,10 +158,13 @@ When reviewing items in the moderation queue, moderators have several actions av
   leaves the account enabled. Other plugins can hook `EVENT_MODERATE_SPAM`, which receives the
   queue item, to react, for example by blocking the sender's email address.
 
-- **Delete**: Permanently removes the item from the moderation queue. This action cannot be undone and
-  should be used sparingly.
+- **Delete**: Marks a pending item as deleted. It stays in the history and can be restored.
 
-Note that moderated queue entries are deleted 30 days after moderation.
+- **Restore**: Returns a rejected, deleted or spam item to pending. When restoring an item whose
+  reporter is disabled, a moderator with "Manage Users" permission, and an access level at least
+  the reporter's, can re-enable the reporter at the same time.
+
+Moderated queue entries, and their action log, are removed 30 days after their last action.
 
 ### For Users
 
@@ -194,7 +207,7 @@ GET /api/rest/plugins/Moderate/items?status=pending&project_id=0&page=1&page_siz
 
 | Parameter | Default | Values |
 |---|---|---|
-| `status` | `pending` | `pending`, `approved`, `rejected`, `spam`, `moderated` (approved, rejected or spam), or `all` |
+| `status` | `pending` | `pending`, `approved`, `rejected`, `spam`, `deleted`, `moderated` (any but pending), or `all` |
 | `project_id` | `0` | A project ID, or `0` for every project the caller moderates |
 | `page` | `1` | Page number, from 1 |
 | `page_size` | `50` | 1 to 100 |
@@ -227,9 +240,9 @@ Pending items come newest submission first, and other items newest moderation fi
 - `content` is the issue or note as submitted, in the same format as the core REST API's
   create issue and create note requests.
 - Moderated items also have `moderator` and `moderated_at`.
-- `actions` lists what the caller can do to the item now. Approved items can only be
-  deleted. Spam items can't be approved, rejected items can't be rejected again, and
-  `spam` needs the Manage Users access level.
+- `actions` lists what the caller can do to the item now, following the rules under
+  Moderation Actions above. Approved items have none, and `spam` needs the Manage Users
+  access level.
 
 ### Get one item
 
@@ -237,16 +250,33 @@ Pending items come newest submission first, and other items newest moderation fi
 GET /api/rest/plugins/Moderate/items/{id}
 ```
 
-Returns `{ "item": { ... } }`, with the item in the same format as the list.
+Returns `{ "item": { ... } }`, with the item in the same format as the list and its action
+log, oldest first:
+
+```json
+"log": [
+  {
+    "action": "reject",
+    "from_status": "pending",
+    "to_status": "rejected",
+    "actor": { "id": 7, "name": "moderator" },
+    "reason": "Off topic, see the FAQ",
+    "created_at": "2026-12-19T05:02:11+00:00"
+  }
+]
+```
 
 ### Actions
 
-| Request | Effect | Response |
+Each action takes an optional JSON body with a `reason`, and responds with the item and its log.
+
+| Request | Effect | Response also has |
 |---|---|---|
-| `POST /items/{id}/approve` | Creates the issue or note as its reporter, and sends its notifications | `item`, `issue.id`, and `note.id` for notes |
-| `POST /items/{id}/reject` | Rejects the item, and emails the reporter when enabled | `item` |
-| `POST /items/{id}/spam` | Marks the item as spam, along with the reporter's other items as described under Spam above, and disables the reporter's account unless it's protected | `item`, `spam_count` |
-| `DELETE /items/{id}` | Removes the item from the queue | HTTP 204 |
+| `POST /items/{id}/approve` | Creates the issue or note as its reporter, and sends its notifications | `issue.id`, and `note.id` for notes |
+| `POST /items/{id}/reject` | Rejects the item, and emails the reporter when enabled | |
+| `POST /items/{id}/spam` | Marks the item as spam, along with the reporter's other items as described under Spam above, and disables the reporter's account unless it's protected | `spam_count` |
+| `POST /items/{id}/delete` | Marks the item as deleted | |
+| `POST /items/{id}/restore` | Returns the item to pending. With `"enable_reporter": true`, also re-enables the reporter | `reporter_enabled` |
 
 An action the item's status doesn't allow fails with HTTP 400. An item that doesn't exist,
 or that the caller can't moderate, returns HTTP 404 (HTTP 400 on MantisBT 2.28).

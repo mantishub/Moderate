@@ -65,7 +65,7 @@ function moderate_rest_statuses_param( $p_request ) {
 	}
 
 	if( $t_value === 'moderated' ) {
-		return array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM );
+		return array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM, MODERATE_STATUS_DELETED );
 	}
 
 	if( !isset( $t_codes[$t_value] ) ) {
@@ -100,9 +100,10 @@ function moderate_rest_project_ref( $p_project_id ) {
  * project.
  *
  * @param array $p_item Queue item
+ * @param boolean $p_include_log Include the item's action log, under 'log'
  * @return array Item for the REST response
  */
-function moderate_rest_item( array $p_item ) {
+function moderate_rest_item( array $p_item, $p_include_log = false ) {
 	$t_status = (int)$p_item['status'];
 	$t_status_names = moderate_status_names();
 
@@ -136,6 +137,20 @@ function moderate_rest_item( array $p_item ) {
 	$t_result['content'] = $p_item['data'];
 	$t_result['actions'] = moderate_queue_item_actions( $p_item );
 
+	if( $p_include_log ) {
+		$t_result['log'] = array();
+		foreach( moderate_queue_get_log( $p_item['id'] ) as $t_entry ) {
+			$t_result['log'][] = array(
+				'action' => $t_entry['action'],
+				'from_status' => $t_status_names[(int)$t_entry['from_status']] ?? 'unknown',
+				'to_status' => $t_status_names[(int)$t_entry['to_status']] ?? 'unknown',
+				'actor' => mci_account_get_array_by_id( (int)$t_entry['actor_id'] ),
+				'reason' => $t_entry['reason'],
+				'created_at' => ApiObjectFactory::datetimeString( (int)$t_entry['created_at'] ),
+			);
+		}
+	}
+
 	return $t_result;
 }
 
@@ -144,16 +159,22 @@ function moderate_rest_item( array $p_item ) {
  * as it is afterwards
  *
  * @param string $p_command Command class name
+ * @param \Slim\Http\Request $p_request The request, whose JSON body is the command's payload
  * @param array $p_args Route arguments, with the item ID in 'id'
- * @return array Command result and the updated item, under 'item'
+ * @return array Command result and the updated item with its log, under 'item'
  */
-function moderate_rest_run_command( $p_command, $p_args ) {
+function moderate_rest_run_command( $p_command, $p_request, $p_args ) {
 	plugin_require_api( 'files/commands/' . $p_command . '.php', 'Moderate' );
 
+	$t_payload = $p_request->getParsedBody();
+	if( !is_array( $t_payload ) ) {
+		$t_payload = array();
+	}
+
 	$t_queue_id = (int)$p_args['id'];
-	$t_command = new $p_command( array( 'query' => array( 'queue_id' => $t_queue_id ) ) );
+	$t_command = new $p_command( array( 'query' => array( 'queue_id' => $t_queue_id ), 'payload' => $t_payload ) );
 	$t_result = $t_command->execute();
-	$t_result['item'] = moderate_rest_item( moderate_queue_get( $t_queue_id ) );
+	$t_result['item'] = moderate_rest_item( moderate_queue_get( $t_queue_id ), /* include_log */ true );
 
 	return $t_result;
 }
@@ -190,7 +211,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		} );
 
 		/**
-		 * Get one queue item
+		 * Get one queue item, with its action log
 		 *
 		 * GET /items/{id}
 		 */
@@ -198,7 +219,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 			$t_item = moderate_queue_get_for_moderation( (int)$args['id'] );
 
 			return $response->withStatus( HTTP_STATUS_SUCCESS )
-				->withJson( array( 'item' => moderate_rest_item( $t_item ) ) );
+				->withJson( array( 'item' => moderate_rest_item( $t_item, /* include_log */ true ) ) );
 		} );
 
 		/**
@@ -207,7 +228,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 * POST /items/{id}/approve
 		 */
 		$this->post( '/items/{id}/approve', function( $request, $response, $args ) {
-			$t_result = moderate_rest_run_command( 'ModerateApproveCommand', $args );
+			$t_result = moderate_rest_run_command( 'ModerateApproveCommand', $request, $args );
 
 			$t_body = array( 'item' => $t_result['item'], 'issue' => array( 'id' => (int)$t_result['bug_id'] ) );
 			if( $t_result['type'] === 'note' ) {
@@ -223,20 +244,20 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 * POST /items/{id}/reject
 		 */
 		$this->post( '/items/{id}/reject', function( $request, $response, $args ) {
-			$t_result = moderate_rest_run_command( 'ModerateRejectCommand', $args );
+			$t_result = moderate_rest_run_command( 'ModerateRejectCommand', $request, $args );
 
 			return $response->withStatus( HTTP_STATUS_SUCCESS )
 				->withJson( array( 'item' => $t_result['item'] ) );
 		} );
 
 		/**
-		 * Mark an item, and the reporter's other items that aren't approved, as
-		 * spam, and disable the reporter's account
+		 * Mark an item as spam, with the reporter's other items as the README
+		 * describes, and disable the reporter's account unless it's protected
 		 *
 		 * POST /items/{id}/spam
 		 */
 		$this->post( '/items/{id}/spam', function( $request, $response, $args ) {
-			$t_result = moderate_rest_run_command( 'ModerateSpamCommand', $args );
+			$t_result = moderate_rest_run_command( 'ModerateSpamCommand', $request, $args );
 
 			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
 				'item' => $t_result['item'],
@@ -245,16 +266,31 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		} );
 
 		/**
-		 * Delete an item from the queue
+		 * Delete an item. It stays in the history with the deleted status, and
+		 * can be restored.
 		 *
-		 * DELETE /items/{id}
+		 * POST /items/{id}/delete
 		 */
-		$this->delete( '/items/{id}', function( $request, $response, $args ) {
-			plugin_require_api( 'files/commands/ModerateDeleteCommand.php', 'Moderate' );
-			$t_command = new ModerateDeleteCommand( array( 'query' => array( 'queue_id' => (int)$args['id'] ) ) );
-			$t_command->execute();
+		$this->post( '/items/{id}/delete', function( $request, $response, $args ) {
+			$t_result = moderate_rest_run_command( 'ModerateDeleteCommand', $request, $args );
 
-			return $response->withStatus( HTTP_STATUS_NO_CONTENT );
+			return $response->withStatus( HTTP_STATUS_SUCCESS )
+				->withJson( array( 'item' => $t_result['item'] ) );
+		} );
+
+		/**
+		 * Restore a rejected, deleted or spam item to pending, optionally
+		 * re-enabling its reporter
+		 *
+		 * POST /items/{id}/restore
+		 */
+		$this->post( '/items/{id}/restore', function( $request, $response, $args ) {
+			$t_result = moderate_rest_run_command( 'ModerateRestoreCommand', $request, $args );
+
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'item' => $t_result['item'],
+				'reporter_enabled' => $t_result['reporter_enabled'],
+			) );
 		} );
 
 		/**
