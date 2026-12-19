@@ -85,14 +85,8 @@ class ModerateApproveCommand extends Command {
 		# Get the item, which must be in a project the user can moderate
 		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
 
-		# Cannot re-approve an already approved item (issue/note already created)
-		if( $this->queue_item['status'] == MODERATE_STATUS_APPROVED ) {
-			throw new ClientException(
-				'This item has already been approved and the issue/note has been created. You cannot approve it again.',
-				ERROR_INVALID_FIELD_VALUE,
-				array( 'queue_id' )
-			);
-		}
+		# The action must be allowed in the item's current status
+		moderate_ensure_action_allowed( $this->queue_item, 'approve' );
 	}
 
 	/**

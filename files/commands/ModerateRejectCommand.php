@@ -78,6 +78,9 @@ class ModerateRejectCommand extends Command {
 
 		# Get the item, which must be in a project the user can moderate
 		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
+
+		# The action must be allowed in the item's current status
+		moderate_ensure_action_allowed( $this->queue_item, 'reject' );
 	}
 
 	/**

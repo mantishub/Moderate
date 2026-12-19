@@ -87,8 +87,8 @@ class ModerateSpamCommand extends Command {
 		# Get the item, which must be in a project the user can moderate
 		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
 
-		# Note: We don't check if it's pending because we want to allow
-		# marking already processed items as spam if needed
+		# The action must be allowed in the item's current status
+		moderate_ensure_action_allowed( $this->queue_item, 'spam' );
 	}
 
 	/**
