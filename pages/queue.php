@@ -147,18 +147,8 @@ if( empty( $t_items ) ) {
 		# Check if item is moderated (not pending)
 		$t_is_moderated = $t_item['status'] != MODERATE_STATUS_PENDING;
 
-		# Check if approve button should be shown
-		$t_show_approve =
-			$t_item['status'] != MODERATE_STATUS_APPROVED &&
-			$t_item['status'] != MODERATE_STATUS_SPAM;
-
-		# Check if reject button should be shown (not for already approved or rejected items)
-		$t_show_reject = $t_item['status'] != MODERATE_STATUS_APPROVED && $t_item['status'] != MODERATE_STATUS_REJECTED;
-
-		# Check if user has manage users access for spam button
-		$t_show_spam = access_has_global_level( config_get( 'manage_user_threshold' ) );
-		# Don't show spam button for already approved items
-		$t_show_spam = $t_show_spam && $t_item['status'] != MODERATE_STATUS_APPROVED;
+		# Actions the user can take on this item
+		$t_actions = moderate_queue_item_actions( $t_item );
 ?>
 	<div class="widget-box widget-color-blue2" style="margin-bottom: 15px;">
 		<div class="widget-header widget-header-small">
@@ -274,21 +264,21 @@ if( empty( $t_items ) ) {
 			</div>
 			<div class="widget-toolbox padding-8 clearfix">
 				<div class="pull-right">
-				<?php if( $t_show_approve ): ?>
+				<?php if( in_array( 'approve', $t_actions ) ): ?>
 					<?php
 						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
 						$t_approve_url = plugin_page( 'approve' );
 						print_form_button( $t_approve_url, plugin_lang_get( 'approve' ), $t_action_args );
 					?>
 				<?php endif; ?>
-				<?php if( $t_show_reject ): ?>
+				<?php if( in_array( 'reject', $t_actions ) ): ?>
 					<?php
 						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
 						$t_reject_url = plugin_page( 'reject' );
 						print_form_button( $t_reject_url, plugin_lang_get( 'reject' ), $t_action_args );
 					?>
 				<?php endif; ?>
-				<?php if( $t_show_spam ): ?>
+				<?php if( in_array( 'spam', $t_actions ) ): ?>
 					<?php
 						$t_action_args = [ 'id' => $t_item['id'], 'moderated' => $f_show_moderated ];
 						$t_spam_url = plugin_page( 'spam' );

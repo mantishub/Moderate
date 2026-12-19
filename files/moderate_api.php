@@ -613,6 +613,74 @@ function moderate_queue_get_status_name( $p_status ) {
 }
 
 /**
+ * Map of status codes to the names used by the REST API
+ *
+ * @return array Status code => name
+ */
+function moderate_status_names() {
+	return array(
+		MODERATE_STATUS_PENDING => 'pending',
+		MODERATE_STATUS_REJECTED => 'rejected',
+		MODERATE_STATUS_APPROVED => 'approved',
+		MODERATE_STATUS_SPAM => 'spam',
+	);
+}
+
+/**
+ * Get the actions the current user can take on a queue item
+ *
+ * The caller must already have checked that the user can moderate the item's
+ * project. The REST API and the queue page both use this list.
+ *
+ * @param array $p_item Queue item
+ * @return array Action names: approve, reject, spam, delete
+ */
+function moderate_queue_item_actions( array $p_item ) {
+	$t_status = (int)$p_item['status'];
+	$t_actions = array();
+
+	# Approving creates the issue or note, so it can't be repeated, and a spam
+	# reporter's account is disabled.
+	if( $t_status != MODERATE_STATUS_APPROVED && $t_status != MODERATE_STATUS_SPAM ) {
+		$t_actions[] = 'approve';
+	}
+
+	if( $t_status != MODERATE_STATUS_APPROVED && $t_status != MODERATE_STATUS_REJECTED ) {
+		$t_actions[] = 'reject';
+	}
+
+	# Marking as spam disables the reporter's account
+	if( $t_status != MODERATE_STATUS_APPROVED
+		&& access_has_global_level( config_get( 'manage_user_threshold' ) )
+	) {
+		$t_actions[] = 'spam';
+	}
+
+	$t_actions[] = 'delete';
+
+	return $t_actions;
+}
+
+/**
+ * Ensure an action can be taken on a queue item in its current status
+ *
+ * @param array $p_item Queue item
+ * @param string $p_action Action name, as returned by moderate_queue_item_actions()
+ * @return void
+ * @throws ClientException if the action isn't allowed
+ */
+function moderate_ensure_action_allowed( array $p_item, $p_action ) {
+	if( !in_array( $p_action, moderate_queue_item_actions( $p_item ) ) ) {
+		$t_statuses = moderate_status_names();
+		throw new ClientException(
+			sprintf( "Can't %s an item that is %s", $p_action, $t_statuses[(int)$p_item['status']] ?? 'unknown' ),
+			ERROR_INVALID_FIELD_VALUE,
+			array( 'status' )
+		);
+	}
+}
+
+/**
  * Get moderation history (approved/rejected/spam items)
  * Automatically filters results based on user's moderation access per project
  *
