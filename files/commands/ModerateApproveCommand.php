@@ -82,17 +82,8 @@ class ModerateApproveCommand extends Command {
 			);
 		}
 
-		# Check if user has permission to approve
-		$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-		if( !access_has_global_level( $t_approve_threshold ) ) {
-			throw new ClientException(
-				'Access denied to approve moderated items',
-				ERROR_ACCESS_DENIED
-			);
-		}
-
-		# Verify the queue item exists
-		$this->queue_item = moderate_queue_get( $this->queue_id );
+		# Get the item, which must be in a project the user can moderate
+		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
 
 		# Cannot re-approve an already approved item (issue/note already created)
 		if( $this->queue_item['status'] == MODERATE_STATUS_APPROVED ) {

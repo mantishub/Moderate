@@ -34,6 +34,11 @@ use Mantis\Exceptions\ClientException;
 # Load plugin API
 plugin_require_api( 'files/moderate_api.php' );
 
+# Only users who can moderate at least one project can see the queue
+if( empty( moderate_get_moderated_project_ids() ) ) {
+	access_denied();
+}
+
 # Auto-cleanup old moderated entries (30+ days)
 moderate_queue_cleanup();
 
@@ -49,19 +54,6 @@ $t_queue_count = null;
 if( $f_view === 'pending' ) {
 	$t_result = moderate_queue_get_pending( null, $f_show_moderated );
 	$t_queue_count = $t_result['total_count'];
-
-	# If no items and count is 0, user may not have access - deny access
-	if( $t_queue_count === 0 && empty( $t_result['items'] ) ) {
-		# Check if this is due to lack of access vs. empty queue
-		# by attempting to verify user has moderation access to at least one project
-		$t_user_id = auth_get_current_user_id();
-		$t_moderate_threshold = plugin_config_get( 'moderate_threshold' );
-		$t_accessible_projects = access_project_array_filter( $t_moderate_threshold, null, $t_user_id );
-
-		if( empty( $t_accessible_projects ) ) {
-			access_denied();
-		}
-	}
 }
 
 layout_page_header( plugin_lang_get( 'queue_title' ) );
