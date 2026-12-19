@@ -681,6 +681,61 @@ function moderate_ensure_action_allowed( array $p_item, $p_action ) {
 }
 
 /**
+ * Get a page of queue items from the projects the current user can moderate
+ *
+ * Pending items are ordered newest submission first, and other items newest
+ * moderation first.
+ *
+ * @param integer $p_project_id Project ID, or ALL_PROJECTS for every project the user moderates
+ * @param array $p_statuses Statuses to include (MODERATE_STATUS_* constants)
+ * @param integer $p_page Page number, starting at 1
+ * @param integer $p_page_size Items per page
+ * @return array Array with 'items' and 'total_count' keys
+ */
+function moderate_queue_get_items( $p_project_id, array $p_statuses, $p_page, $p_page_size ) {
+	if( $p_project_id == ALL_PROJECTS ) {
+		$t_project_ids = moderate_get_moderated_project_ids();
+	} else if( moderate_can_moderate_project( $p_project_id ) ) {
+		$t_project_ids = array( (int)$p_project_id );
+	} else {
+		$t_project_ids = array();
+	}
+
+	if( empty( $t_project_ids ) || empty( $p_statuses ) ) {
+		return array( 'items' => array(), 'total_count' => 0 );
+	}
+
+	$t_queue_table = plugin_table( 'queue', 'Moderate' );
+	$t_where = 'WHERE status IN (' . implode( ',', array_fill( 0, count( $p_statuses ), db_param() ) ) . ')'
+		. ' AND project_id IN (' . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ')';
+	$t_params = array_merge( array_values( $p_statuses ), $t_project_ids );
+
+	$t_result = db_query( "SELECT COUNT(*) FROM $t_queue_table $t_where", $t_params );
+	$t_total_count = (int)db_result( $t_result );
+
+	if( $p_statuses == array( MODERATE_STATUS_PENDING ) ) {
+		$t_order = 'date_submitted DESC, id DESC';
+	} else {
+		$t_order = 'date_moderated DESC, id DESC';
+	}
+
+	$t_result = db_query(
+		"SELECT * FROM $t_queue_table $t_where ORDER BY $t_order",
+		$t_params,
+		$p_page_size,
+		( $p_page - 1 ) * $p_page_size
+	);
+
+	$t_items = array();
+	while( $t_row = db_fetch_array( $t_result ) ) {
+		$t_row['data'] = json_decode( $t_row['data'], true );
+		$t_items[] = $t_row;
+	}
+
+	return array( 'items' => $t_items, 'total_count' => $t_total_count );
+}
+
+/**
  * Get moderation history (approved/rejected/spam items)
  * Automatically filters results based on user's moderation access per project
  *

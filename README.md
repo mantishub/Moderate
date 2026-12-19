@@ -177,105 +177,83 @@ MantisBT interface. After submission:
 
 ## REST API
 
-The plugin provides REST API endpoints for programmatic access to the moderation queue:
+The plugin's REST API is under `/api/rest/plugins/Moderate`. Callers must have the
+Moderate Threshold access level in at least one project. They see and act on items only
+in the projects where they have it.
 
-### Endpoints
-
-#### Get Pending Queue
+### List items
 
 ```bash
-GET /api/rest/moderate/queue?project_id={id}
+GET /api/rest/plugins/Moderate/items?status=pending&project_id=0&page=1&page_size=50
 ```
 
-Returns list of pending moderation items. Optional `project_id` parameter filters by project.
+| Parameter | Default | Values |
+|---|---|---|
+| `status` | `pending` | `pending`, `approved`, `rejected`, `spam`, `moderated` (approved, rejected or spam), or `all` |
+| `project_id` | `0` | A project ID, or `0` for every project the caller moderates |
+| `page` | `1` | Page number, from 1 |
+| `page_size` | `50` | 1 to 100 |
 
-**Response:**
+Pending items come newest submission first, and other items newest moderation first.
 
 ```json
 {
   "items": [
     {
       "id": 123,
-      "type": "issue",
-      "project_id": 1,
-      "reporter_id": 5,
-      "bug_id": null,
-      "date_submitted": 1234567890,
-      "status": 0,
-      "status_name": "Pending",
-      "moderator_id": null,
-      "date_moderated": null
+      "type": "note",
+      "status": { "name": "pending", "label": "Pending" },
+      "project": { "id": 1, "name": "Website" },
+      "reporter": { "id": 5, "name": "jdoe" },
+      "submitted_at": "2026-12-19T04:47:29+00:00",
+      "issue": { "id": 42, "summary": "Login page is blank" },
+      "content": { "text": "Same here on Firefox." },
+      "actions": [ "approve", "reject", "spam", "delete" ]
     }
-  ]
+  ],
+  "total_count": 1,
+  "page": 1,
+  "page_size": 50
 }
 ```
 
-#### Get Moderation History
+- `type` is `issue` or `note`. Only notes have `issue`, the issue the note was added to.
+  It includes `summary` when the issue still exists and the caller can view it.
+- `content` is the issue or note as submitted, in the same format as the core REST API's
+  create issue and create note requests.
+- Moderated items also have `moderator` and `moderated_at`.
+- `actions` lists what the caller can do to the item now. Approved items can only be
+  deleted. Spam items can't be approved, rejected items can't be rejected again, and
+  `spam` needs the Manage Users access level.
+
+### Get one item
 
 ```bash
-GET /api/rest/moderate/history?project_id={id}&limit={count}
+GET /api/rest/plugins/Moderate/items/{id}
 ```
 
-Returns moderation history (approved/rejected items). Optional parameters:
+Returns `{ "item": { ... } }`, with the item in the same format as the list.
 
-- `project_id`: Filter by project
-- `limit`: Maximum items to return (default: 50)
+### Actions
 
-**Response:** Same format as queue endpoint, with `status`, `moderator_id`, and `date_moderated`
-populated.
+| Request | Effect | Response |
+|---|---|---|
+| `POST /items/{id}/approve` | Creates the issue or note as its reporter, and sends its notifications | `item`, `issue.id`, and `note.id` for notes |
+| `POST /items/{id}/reject` | Rejects the item, and emails the reporter when enabled | `item` |
+| `POST /items/{id}/spam` | Marks the item, and the reporter's other items that aren't approved, as spam, and disables the reporter's account | `item`, `spam_count` |
+| `DELETE /items/{id}` | Removes the item from the queue | HTTP 204 |
 
-#### Approve Item
+An action the item's status doesn't allow fails with HTTP 400. An item that doesn't exist,
+or that the caller can't moderate, returns HTTP 404 (HTTP 400 on MantisBT 2.28).
+
+### Statistics
 
 ```bash
-POST /api/rest/moderate/approve/{queue_id}
+GET /api/rest/plugins/Moderate/stats?project_id=0
 ```
-
-Approves a pending moderation item and creates the issue/note.
-
-**Response:**
 
 ```json
-{
-  "queue_id": 123,
-  "status": "approved",
-  "type": "issue",
-  "result_id": 456,
-  "bug_id": 456
-}
-```
-
-#### Reject Item
-
-```bash
-POST /api/rest/moderate/reject/{queue_id}
-```
-
-Rejects a pending moderation item. If email notifications are enabled, the reporter will receive an email with the rejection details.
-
-**Response:**
-
-```json
-{
-  "queue_id": 123,
-  "status": "rejected",
-  "type": "issue"
-}
-```
-
-#### Get Statistics
-
-```bash
-GET /api/rest/moderate/stats?project_id={id}
-```
-
-Returns moderation queue statistics. Optional `project_id` parameter filters by project.
-
-**Response:**
-
-```json
-{
-  "pending_count": 5
-}
+{ "pending_count": 5 }
 ```
 
 ## Limitations
