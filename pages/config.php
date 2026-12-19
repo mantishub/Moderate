@@ -40,12 +40,21 @@ if( $f_save ) {
 	$f_notify_on_reject = gpc_get_bool( 'notify_on_reject', false );
 	$f_notify_on_spam = gpc_get_bool( 'notify_on_spam', false );
 	$f_include_reason_in_emails = gpc_get_bool( 'include_reason_in_emails', false );
+	$f_include_moderator_in_emails = gpc_get_bool( 'include_moderator_in_emails', false );
+	$f_auto_approve_threshold = gpc_get_int( 'auto_approve_threshold', 0 );
+
+	if( $f_auto_approve_threshold < 0 ) {
+		error_parameters( 'auto_approve_threshold' );
+		trigger_error( ERROR_INVALID_FIELD_VALUE, ERROR );
+	}
 
 	plugin_config_set( 'moderate_threshold', $f_moderate_threshold );
 	plugin_config_set( 'moderate_bypass_threshold', $f_moderate_bypass_threshold );
 	plugin_config_set( 'notify_on_reject', $f_notify_on_reject ? ON : OFF );
 	plugin_config_set( 'notify_on_spam', $f_notify_on_spam ? ON : OFF );
 	plugin_config_set( 'include_reason_in_emails', $f_include_reason_in_emails ? ON : OFF );
+	plugin_config_set( 'include_moderator_in_emails', $f_include_moderator_in_emails ? ON : OFF );
+	plugin_config_set( 'auto_approve_threshold', $f_auto_approve_threshold );
 
 	form_security_purge( 'plugin_Moderate_config' );
 
@@ -95,6 +104,16 @@ print_manage_menu( 'manage_plugin_page.php' );
 	</tr>
 	<tr>
 		<th class="category">
+			<label for="auto_approve_threshold"><?php echo plugin_lang_get( 'config_auto_approve_threshold' ) ?></label>
+			<br /><span class="small"><?php echo plugin_lang_get( 'config_auto_approve_threshold_help' ) ?></span>
+		</th>
+		<td>
+			<input type="number" name="auto_approve_threshold" id="auto_approve_threshold" class="input-sm" min="0" step="1"
+				value="<?php echo (int)plugin_config_get( 'auto_approve_threshold' ) ?>" />
+		</td>
+	</tr>
+	<tr>
+		<th class="category">
 			<label for="notify_on_reject"><?php echo plugin_lang_get( 'config_notify_on_reject' ) ?></label>
 		</th>
 		<td>
@@ -111,6 +130,17 @@ print_manage_menu( 'manage_plugin_page.php' );
 		<td>
 			<label>
 				<input type="checkbox" name="notify_on_spam" id="notify_on_spam" class="ace" <?php echo ( plugin_config_get( 'notify_on_spam' ) == ON ) ? 'checked="checked"' : '' ?> />
+				<span class="lbl"></span>
+			</label>
+		</td>
+	</tr>
+	<tr>
+		<th class="category">
+			<label for="include_moderator_in_emails"><?php echo plugin_lang_get( 'config_include_moderator_in_emails' ) ?></label>
+		</th>
+		<td>
+			<label>
+				<input type="checkbox" name="include_moderator_in_emails" id="include_moderator_in_emails" class="ace" <?php echo ( plugin_config_get( 'include_moderator_in_emails' ) == ON ) ? 'checked="checked"' : '' ?> />
 				<span class="lbl"></span>
 			</label>
 		</td>

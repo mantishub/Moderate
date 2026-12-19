@@ -70,6 +70,9 @@ $s_plugin_Moderate_config_moderate_threshold = 'Moderator Access Level';
 $s_plugin_Moderate_config_bypass_threshold = 'Bypass Moderation Access Level';
 $s_plugin_Moderate_config_notify_on_reject = 'Notify Reporter on Rejection';
 $s_plugin_Moderate_config_notify_on_spam = 'Notify Reporter When Marked as Spam';
+$s_plugin_Moderate_config_auto_approve_threshold = 'Auto-Approve After Approved Entries';
+$s_plugin_Moderate_config_auto_approve_threshold_help = 'Users with this many approved issues and notes skip moderation. 0 turns this off.';
+$s_plugin_Moderate_config_include_moderator_in_emails = 'Include Moderator Name in Rejection and Spam Emails';
 $s_plugin_Moderate_config_include_reason_in_emails = 'Include Moderator\'s Reason in Rejection Emails';
 
 # Moderation notice
