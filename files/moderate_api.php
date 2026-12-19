@@ -234,7 +234,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 }
 
 /**
- * Add an item to the moderation queue
+ * Add an item to the moderation queue, and signal EVENT_MODERATE_SUBMITTED
  *
  * @param string $p_type Type of item ('issue' or 'note')
  * @param integer $p_bug_id Bug ID (for notes, the parent bug)
@@ -278,7 +278,10 @@ function moderate_queue_add( $p_type, $p_bug_id, $p_data ) {
 		)
 	);
 
-	return db_insert_id( $t_queue_table );
+	$t_queue_id = db_insert_id( $t_queue_table );
+	event_signal( 'EVENT_MODERATE_SUBMITTED', array( $t_queue_id ) );
+
+	return $t_queue_id;
 }
 
 /**
@@ -473,7 +476,8 @@ function moderate_queue_reject( $p_queue_id, $p_reason = '' ) {
 }
 
 /**
- * Change the status of a queue item, and add the change to its action log
+ * Change the status of a queue item, add the change to its action log, and
+ * signal EVENT_MODERATE_ACTION
  *
  * @param integer $p_queue_id Queue item ID
  * @param integer $p_status New status (MODERATE_STATUS_* constant)
@@ -502,6 +506,8 @@ function moderate_queue_update_status( $p_queue_id, $p_status, $p_action, $p_rea
 		(int)$p_queue_id, $p_action, $t_from_status, (int)$p_status,
 		auth_get_current_user_id(), (string)$p_reason, db_now()
 	) );
+
+	event_signal( 'EVENT_MODERATE_ACTION', array( (int)$p_queue_id, $p_action, (string)$p_reason ) );
 }
 
 /**

@@ -42,6 +42,7 @@ if( $f_save ) {
 	$f_include_reason_in_emails = gpc_get_bool( 'include_reason_in_emails', false );
 	$f_include_moderator_in_emails = gpc_get_bool( 'include_moderator_in_emails', false );
 	$f_auto_approve_threshold = gpc_get_int( 'auto_approve_threshold', 0 );
+	$f_guidelines = trim( str_replace( "\r\n", "\n", gpc_get_string( 'guidelines', '' ) ) );
 
 	if( $f_auto_approve_threshold < 0 ) {
 		error_parameters( 'auto_approve_threshold' );
@@ -55,6 +56,7 @@ if( $f_save ) {
 	plugin_config_set( 'include_reason_in_emails', $f_include_reason_in_emails ? ON : OFF );
 	plugin_config_set( 'include_moderator_in_emails', $f_include_moderator_in_emails ? ON : OFF );
 	plugin_config_set( 'auto_approve_threshold', $f_auto_approve_threshold );
+	plugin_config_set( 'guidelines', $f_guidelines );
 
 	form_security_purge( 'plugin_Moderate_config' );
 
@@ -154,6 +156,15 @@ print_manage_menu( 'manage_plugin_page.php' );
 				<input type="checkbox" name="include_reason_in_emails" id="include_reason_in_emails" class="ace" <?php echo ( plugin_config_get( 'include_reason_in_emails' ) == ON ) ? 'checked="checked"' : '' ?> />
 				<span class="lbl"></span>
 			</label>
+		</td>
+	</tr>
+	<tr>
+		<th class="category">
+			<label for="guidelines"><?php echo plugin_lang_get( 'config_guidelines' ) ?></label>
+			<br /><span class="small"><?php echo plugin_lang_get( 'config_guidelines_help' ) ?></span>
+		</th>
+		<td>
+			<textarea name="guidelines" id="guidelines" class="form-control" rows="8"><?php echo string_textarea( plugin_config_get( 'guidelines' ) ) ?></textarea>
 		</td>
 	</tr>
 </table>

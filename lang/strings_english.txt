@@ -74,6 +74,9 @@ $s_plugin_Moderate_config_auto_approve_threshold = 'Auto-Approve After Approved 
 $s_plugin_Moderate_config_auto_approve_threshold_help = 'Users with this many approved issues and notes skip moderation. 0 turns this off.';
 $s_plugin_Moderate_config_include_moderator_in_emails = 'Include Moderator Name in Rejection and Spam Emails';
 $s_plugin_Moderate_config_include_reason_in_emails = 'Include Moderator\'s Reason in Rejection Emails';
+$s_plugin_Moderate_config_guidelines = 'Moderation Guidelines';
+$s_plugin_Moderate_config_guidelines_help = 'What to approve, reject or mark as spam, in Markdown. Shown above the moderation queue, and given to moderation tools through the REST API.';
+$s_plugin_Moderate_guidelines = 'Moderation Guidelines';
 
 # Moderation notice
 $s_plugin_Moderate_moderation_notice = 'Your action will be submitted for moderation.';

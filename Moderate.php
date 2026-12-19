@@ -80,6 +80,10 @@ class ModeratePlugin extends MantisPlugin {
 			# Auto-approve submissions from users with N or more approved entries (issues + notes)
 			# Set to 0 to always require moderation regardless of history
 			'auto_approve_threshold' => 0,
+
+			# Moderation guidelines, in Markdown: what to approve, reject or mark as
+			# spam. Shown to moderators and returned by the REST API.
+			'guidelines' => '',
 		);
 	}
 
@@ -140,6 +144,14 @@ class ModeratePlugin extends MantisPlugin {
 	/**
 	 * Events this plugin declares
 	 *
+	 * EVENT_MODERATE_SUBMITTED: a submission was added to the queue, pending
+	 * moderation. Parameter: the queue item ID.
+	 *
+	 * EVENT_MODERATE_ACTION: an action changed a queue item's status. Parameters:
+	 * the queue item ID, the action (approve, reject, spam, delete or restore) and
+	 * the moderator's reason, which may be empty. Marking an item as spam signals
+	 * it for each item marked.
+	 *
 	 * EVENT_MODERATE_SPAM: a queue item was marked as spam. Parameter: the queue
 	 * item, with 'type', 'project_id', 'reporter_id', 'bug_id' and the submitted
 	 * 'data'.
@@ -148,6 +160,8 @@ class ModeratePlugin extends MantisPlugin {
 	 */
 	function events() {
 		return array(
+			'EVENT_MODERATE_SUBMITTED' => EVENT_TYPE_EXECUTE,
+			'EVENT_MODERATE_ACTION' => EVENT_TYPE_EXECUTE,
 			'EVENT_MODERATE_SPAM' => EVENT_TYPE_EXECUTE,
 		);
 	}

@@ -294,6 +294,19 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		} );
 
 		/**
+		 * Get the moderation guidelines, in Markdown
+		 *
+		 * GET /guidelines
+		 */
+		$this->get( '/guidelines', function( $request, $response ) {
+			moderate_ensure_moderator();
+
+			return $response->withStatus( HTTP_STATUS_SUCCESS )->withJson( array(
+				'guidelines' => (string)moderate_config_get( 'guidelines' ),
+			) );
+		} );
+
+		/**
 		 * Count pending items in the projects the user moderates
 		 *
 		 * GET /stats?project_id=0
