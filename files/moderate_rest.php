@@ -35,7 +35,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 */
 		$this->get( '/queue', function( $request, $response ) {
 			# Check access
-			$t_approve_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
 			access_ensure_global_level( $t_approve_threshold );
 
 			# Get optional project filter
@@ -69,7 +69,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 */
 		$this->get( '/history', function( $request, $response ) {
 			# Check access
-			$t_approve_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
 			access_ensure_global_level( $t_approve_threshold );
 
 			# Get optional parameters
@@ -210,7 +210,7 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 */
 		$this->get( '/stats', function( $request, $response ) {
 			# Check access
-			$t_approve_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
 			access_ensure_global_level( $t_approve_threshold );
 
 			# Get optional project filter

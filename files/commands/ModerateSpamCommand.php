@@ -78,7 +78,7 @@ class ModerateSpamCommand extends Command {
 
 		# Check if user has permission to mark as spam
 		# Requires both moderate_threshold and manage users access
-		$t_approve_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+		$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
 		if( !access_has_global_level( $t_approve_threshold ) ) {
 			throw new ClientException(
 				'Access denied to mark items as spam (moderation access required)',

@@ -271,12 +271,12 @@ class ModeratePlugin extends MantisPlugin {
 	/**
 	 * Hook to register REST API routes
 	 * @param string $p_event Event name
-	 * @param \Slim\App $p_app Slim application instance
+	 * @param array $p_event_args Event arguments, with the Slim application in 'app'
 	 * @return void
 	 */
-	function rest_api_routes( $p_event, $p_app ) {
+	function rest_api_routes( $p_event, $p_event_args ) {
 		plugin_require_api( 'files/moderate_rest.php' );
-		moderate_rest_routes( $p_app );
+		moderate_rest_routes( $p_event_args['app'] );
 	}
 
 	/**

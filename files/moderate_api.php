@@ -40,6 +40,24 @@ define( 'MODERATE_STATUS_SPAM', 3 );
 use Mantis\Exceptions\ClientException;
 
 /**
+ * Get a Moderate configuration option
+ *
+ * Works outside the plugin's own pages and hooks, such as in REST API routes
+ * and commands, where Moderate isn't the current plugin.
+ *
+ * @param string $p_option Option name, without the plugin prefix
+ * @return mixed Option value
+ */
+function moderate_config_get( $p_option ) {
+	plugin_push_current( 'Moderate' );
+	try {
+		return plugin_config_get( $p_option );
+	} finally {
+		plugin_pop_current();
+	}
+}
+
+/**
  * Count approved entries (issues + notes) for a user
  *
  * @param integer $p_user_id User ID
@@ -73,12 +91,12 @@ function moderate_should_bypass_issue( $p_project_id, $p_user_id = null ) {
 	}
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( plugin_config_get( 'moderate_bypass_threshold', null, false, null, 'Moderate' ), $p_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $p_project_id, $p_user_id ) ) {
 		return true;
 	}
 
 	# Check auto-approve threshold based on user's approved entry count
-	$t_auto_approve_threshold = plugin_config_get( 'auto_approve_threshold', 0 );
+	$t_auto_approve_threshold = moderate_config_get( 'auto_approve_threshold' );
 	if( $t_auto_approve_threshold > 0 ) {
 		$t_approved_count = moderate_count_approved_entries( $p_user_id );
 		if( $t_approved_count >= $t_auto_approve_threshold ) {
@@ -107,7 +125,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 	$t_project_id = bug_get_field( $p_issue_id, 'project_id' );
 
 	# Check if user has bypass threshold
-	if( access_has_project_level( plugin_config_get( 'moderate_bypass_threshold', null, false, null, 'Moderate' ), $t_project_id, $p_user_id ) ) {
+	if( access_has_project_level( moderate_config_get( 'moderate_bypass_threshold' ), $t_project_id, $p_user_id ) ) {
 		return true;
 	}
 
@@ -118,7 +136,7 @@ function moderate_should_bypass_note( $p_issue_id, $p_user_id = null ) {
 	}
 
 	# Check auto-approve threshold based on user's approved entry count
-	$t_auto_approve_threshold = plugin_config_get( 'auto_approve_threshold', 0 );
+	$t_auto_approve_threshold = moderate_config_get( 'auto_approve_threshold' );
 	if( $t_auto_approve_threshold > 0 ) {
 		$t_approved_count = moderate_count_approved_entries( $p_user_id );
 		if( $t_approved_count >= $t_auto_approve_threshold ) {
@@ -197,7 +215,7 @@ function moderate_queue_get_pending( $p_project_id = null, $p_include_moderated 
 	}
 
 	# Get moderation threshold
-	$t_moderate_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+	$t_moderate_threshold = moderate_config_get( 'moderate_threshold' );
 
 	# Determine project filter based on selected project and user access
 	if( $p_project_id === null ) {
@@ -291,7 +309,7 @@ function moderate_queue_count_pending( $p_project_id = null, $p_user_id = null )
 	}
 
 	# Get moderation threshold
-	$t_moderate_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+	$t_moderate_threshold = moderate_config_get( 'moderate_threshold' );
 
 	# Determine project filter based on selected project and user access
 	if( $p_project_id === null ) {
@@ -463,7 +481,7 @@ function moderate_queue_reject( $p_queue_id ) {
 	moderate_queue_update_status( $p_queue_id, MODERATE_STATUS_REJECTED );
 
 	# Send notification to reporter if enabled
-	if( plugin_config_get( 'notify_on_reject', null, false, null, 'Moderate' ) == ON ) {
+	if( moderate_config_get( 'notify_on_reject' ) == ON ) {
 		moderate_email_notify_rejection( $t_item );
 	}
 }
@@ -531,7 +549,7 @@ function moderate_queue_get_history( $p_project_id = null, $p_limit = 50, $p_use
 	}
 
 	# Get moderation threshold
-	$t_moderate_threshold = plugin_config_get( 'moderate_threshold', null, false, null, 'Moderate' );
+	$t_moderate_threshold = moderate_config_get( 'moderate_threshold' );
 
 	# Determine project filter based on selected project and user access
 	if( $p_project_id === null ) {
@@ -592,7 +610,7 @@ function moderate_queue_spam( $p_queue_id ) {
 	$t_queue_table = plugin_table( 'queue', 'Moderate' );
 
 	# Send notification before marking as spam (while user is still enabled)
-	if( plugin_config_get( 'notify_on_spam', null, false, null, 'Moderate' ) == ON ) {
+	if( moderate_config_get( 'notify_on_spam' ) == ON ) {
 		moderate_email_notify_spam( $t_item );
 	}
 
@@ -737,7 +755,7 @@ function moderate_email_notify_rejection( $p_item ) {
 	$t_body .= lang_get( 'date_submitted' ) . ': ' . $t_date . "\n";
 
 	# Include moderator name if configured
-	if( plugin_config_get( 'include_moderator_in_emails', OFF ) ) {
+	if( moderate_config_get( 'include_moderator_in_emails' ) ) {
 		$t_moderator = user_get_name( auth_get_current_user_id() );
 		$t_body .= plugin_lang_get( 'email_moderator', 'Moderate' ) . ': ' . $t_moderator . "\n";
 	}
@@ -805,7 +823,7 @@ function moderate_email_notify_spam( $p_item ) {
 	$t_body .= lang_get( 'date_submitted' ) . ': ' . $t_date . "\n";
 
 	# Include moderator name if configured
-	if( plugin_config_get( 'include_moderator_in_emails', OFF ) ) {
+	if( moderate_config_get( 'include_moderator_in_emails' ) ) {
 		$t_moderator = user_get_name( auth_get_current_user_id() );
 		$t_body .= plugin_lang_get( 'email_moderator', 'Moderate' ) . ': ' . $t_moderator . "\n";
 	}
