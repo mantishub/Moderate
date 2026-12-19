@@ -800,50 +800,62 @@ function moderate_queue_get_history( $p_project_id = null, $p_limit = 50, $p_use
 }
 
 /**
- * Mark a moderated item and all pending items from same user as spam
- * Also disables the reporter's user account
+ * Mark a queue item as spam
+ *
+ * The reporter's other items that aren't approved, in projects the current
+ * user can moderate, are marked as spam too, and the reporter's account is
+ * disabled. A protected account is often shared by many people, such as one
+ * that files issues received by email, so for a protected reporter only this
+ * item is marked and the account stays enabled.
+ *
+ * Signals EVENT_MODERATE_SPAM with the item, so other plugins can react, for
+ * example by blocking the sender of an emailed issue.
  *
  * @param integer $p_queue_id Queue item ID
  * @return integer Number of items marked as spam
  */
 function moderate_queue_spam( $p_queue_id ) {
-	# Get the queue item to find the reporter
 	$t_item = moderate_queue_get( $p_queue_id );
-	$t_reporter_id = $t_item['reporter_id'];
+	$t_reporter_id = (int)$t_item['reporter_id'];
+	$t_shared_account = user_exists( $t_reporter_id ) && user_is_protected( $t_reporter_id );
 
-	$t_queue_table = plugin_table( 'queue', 'Moderate' );
-
-	# Send notification before marking as spam (while user is still enabled)
-	if( moderate_config_get( 'notify_on_spam' ) == ON ) {
+	# Notify while the reporter is still enabled. A shared account's address
+	# isn't the submitter's, so it gets no notice.
+	if( !$t_shared_account && moderate_config_get( 'notify_on_spam' ) == ON ) {
 		moderate_email_notify_spam( $t_item );
 	}
 
-	# Mark all pending and non-approved items from this reporter as spam
-	# This includes the current item regardless of its status (pending, rejected, or spam)
+	$t_queue_table = plugin_table( 'queue', 'Moderate' );
 	$t_query = "UPDATE $t_queue_table
 				SET status = " . db_param() . ",
 					moderator_id = " . db_param() . ",
-					date_moderated = " . db_param() . "
-				WHERE reporter_id = " . db_param() . "
-				AND status != " . db_param();
+					date_moderated = " . db_param();
+	$t_params = array( MODERATE_STATUS_SPAM, auth_get_current_user_id(), db_now() );
 
-	db_query( $t_query, array(
-		MODERATE_STATUS_SPAM,
-		auth_get_current_user_id(),
-		db_now(),
-		$t_reporter_id,
-		MODERATE_STATUS_APPROVED
-	) );
+	if( $t_shared_account ) {
+		$t_query .= ' WHERE id = ' . db_param();
+		$t_params[] = (int)$p_queue_id;
+	} else {
+		# This item whatever its status, and the reporter's other items that
+		# aren't approved, in projects the current user can moderate
+		$t_project_ids = moderate_get_moderated_project_ids();
+		$t_query .= ' WHERE id = ' . db_param() . ' OR ( reporter_id = ' . db_param()
+			. ' AND status != ' . db_param()
+			. ' AND project_id IN (' . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ') )';
+		$t_params = array_merge( $t_params,
+			array( (int)$p_queue_id, $t_reporter_id, MODERATE_STATUS_APPROVED ), $t_project_ids );
+	}
 
+	db_query( $t_query, $t_params );
 	$t_spam_count = db_affected_rows();
 
-	# Disable the reporter's user account so they can no longer sign in or report issues
-	# Only if the user still exists
-	if( user_exists( $t_reporter_id ) ) {
+	# Disable the reporter so they can no longer sign in or report issues
+	if( !$t_shared_account && user_exists( $t_reporter_id ) ) {
 		user_set_field( $t_reporter_id, 'enabled', false );
 	}
 
-	# Return the number of items marked as spam
+	event_signal( 'EVENT_MODERATE_SPAM', array( $t_item ) );
+
 	return $t_spam_count;
 }
 

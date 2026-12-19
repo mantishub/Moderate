@@ -137,11 +137,16 @@ When reviewing items in the moderation queue, moderators have several actions av
   items that don't meet quality standards, are duplicates, or are off-topic but are not spam.
   If email notifications are enabled, the reporter will receive an email explaining the rejection.
 
-- **Spam**: Marks the item and **all pending items from the same reporter** as spam and
-  **disables the reporter's account**. This is a powerful action intended for clear spam submissions.
-  If email notifications are enabled, a spam notification is sent before the account is disabled.
-  The user will no longer be able to sign in or submit new issues. Only users with "Manage Users"
-  permission can use this action.
+- **Spam**: Marks the item, and the reporter's other items that aren't approved in projects
+  the moderator can moderate, as spam and **disables the reporter's account**. This is a powerful
+  action intended for clear spam submissions. If email notifications are enabled, a spam
+  notification is sent before the account is disabled. The user will no longer be able to sign in
+  or submit new issues. Only users with "Manage Users" permission can use this action.
+
+  A protected account is often shared by many people, such as one that files issues received by
+  email. For a protected reporter, spam marks only the selected item, sends no notification and
+  leaves the account enabled. Other plugins can hook `EVENT_MODERATE_SPAM`, which receives the
+  queue item, to react, for example by blocking the sender's email address.
 
 - **Delete**: Permanently removes the item from the moderation queue. This action cannot be undone and
   should be used sparingly.
@@ -240,7 +245,7 @@ Returns `{ "item": { ... } }`, with the item in the same format as the list.
 |---|---|---|
 | `POST /items/{id}/approve` | Creates the issue or note as its reporter, and sends its notifications | `item`, `issue.id`, and `note.id` for notes |
 | `POST /items/{id}/reject` | Rejects the item, and emails the reporter when enabled | `item` |
-| `POST /items/{id}/spam` | Marks the item, and the reporter's other items that aren't approved, as spam, and disables the reporter's account | `item`, `spam_count` |
+| `POST /items/{id}/spam` | Marks the item as spam, along with the reporter's other items as described under Spam above, and disables the reporter's account unless it's protected | `item`, `spam_count` |
 | `DELETE /items/{id}` | Removes the item from the queue | HTTP 204 |
 
 An action the item's status doesn't allow fails with HTTP 400. An item that doesn't exist,

@@ -117,6 +117,21 @@ class ModeratePlugin extends MantisPlugin {
 	}
 
 	/**
+	 * Events this plugin declares
+	 *
+	 * EVENT_MODERATE_SPAM: a queue item was marked as spam. Parameter: the queue
+	 * item, with 'type', 'project_id', 'reporter_id', 'bug_id' and the submitted
+	 * 'data'.
+	 *
+	 * @return array
+	 */
+	function events() {
+		return array(
+			'EVENT_MODERATE_SPAM' => EVENT_TYPE_EXECUTE,
+		);
+	}
+
+	/**
 	 * Plugin hooks
 	 * @return array
 	 */
