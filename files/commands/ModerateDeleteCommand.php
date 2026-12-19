@@ -76,17 +76,8 @@ class ModerateDeleteCommand extends Command {
 			);
 		}
 
-		# Check if user has permission to delete
-		$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-		if( !access_has_global_level( $t_approve_threshold ) ) {
-			throw new ClientException(
-				'Access denied to delete queue items',
-				ERROR_ACCESS_DENIED
-			);
-		}
-
-		# Verify the queue item exists
-		$this->queue_item = moderate_queue_get( $this->queue_id );
+		# Get the item, which must be in a project the user can moderate
+		$this->queue_item = moderate_queue_get_for_moderation( $this->queue_id );
 	}
 
 	/**

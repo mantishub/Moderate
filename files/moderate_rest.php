@@ -19,6 +19,17 @@
  */
 
 /**
+ * Get the project_id query parameter
+ *
+ * @param \Slim\Http\Request $p_request The request
+ * @return integer|null Project ID, or null for the current project
+ */
+function moderate_rest_project_id( $p_request ) {
+	$t_project_id = $p_request->getParam( 'project_id', null );
+	return $t_project_id === null ? null : (int)$t_project_id;
+}
+
+/**
  * Register REST API routes for Moderate plugin
  *
  * @param \Slim\App $p_app Slim application
@@ -34,12 +45,11 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 * @return array List of pending items
 		 */
 		$this->get( '/queue', function( $request, $response ) {
-			# Check access
-			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-			access_ensure_global_level( $t_approve_threshold );
+			# Items are filtered to the projects the user can moderate
+			moderate_ensure_moderator();
 
 			# Get optional project filter
-			$t_project_id = $request->getParam( 'project_id', null );
+			$t_project_id = moderate_rest_project_id( $request );
 
 			# Get pending items
 			$t_items = moderate_queue_get_pending( $t_project_id );
@@ -68,12 +78,11 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 * @return array List of historical items
 		 */
 		$this->get( '/history', function( $request, $response ) {
-			# Check access
-			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-			access_ensure_global_level( $t_approve_threshold );
+			# Items are filtered to the projects the user can moderate
+			moderate_ensure_moderator();
 
 			# Get optional parameters
-			$t_project_id = $request->getParam( 'project_id', null );
+			$t_project_id = moderate_rest_project_id( $request );
 			$t_limit = (int)$request->getParam( 'limit', 50 );
 
 			# Get history
@@ -209,12 +218,11 @@ function moderate_rest_routes( \Slim\App $p_app ) {
 		 * @return array Statistics
 		 */
 		$this->get( '/stats', function( $request, $response ) {
-			# Check access
-			$t_approve_threshold = moderate_config_get( 'moderate_threshold' );
-			access_ensure_global_level( $t_approve_threshold );
+			# Items are filtered to the projects the user can moderate
+			moderate_ensure_moderator();
 
 			# Get optional project filter
-			$t_project_id = $request->getParam( 'project_id', null );
+			$t_project_id = moderate_rest_project_id( $request );
 
 			# Count pending items
 			$t_pending_count = moderate_queue_count_pending( $t_project_id );
