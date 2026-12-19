@@ -39,7 +39,8 @@ $f_queue_id = gpc_get_int( 'id' );
 $f_action = gpc_get_string( 'action' );
 $f_reason = gpc_get_string( 'reason', '' );
 $f_enable_reporter = gpc_get_bool( 'enable_reporter', false );
-$f_moderated = gpc_get_int( 'moderated', 0 );
+$f_view = gpc_get_string( 'view', 'pending' );
+$f_page_number = gpc_get_int( 'page_number', 1 );
 
 form_security_validate( 'plugin_Moderate_action' );
 
@@ -63,9 +64,13 @@ $t_command->execute();
 
 form_security_purge( 'plugin_Moderate_action' );
 
-# Back to the queue, keeping the moderated items toggle
+# Back to the queue view the action was taken from
 $t_redirect_url = plugin_page( 'queue', /* redirect */ true );
-if( $f_moderated ) {
-	$t_redirect_url .= '&moderated=1';
+if( in_array( $f_view, array( 'all', 'history' ) ) ) {
+	$t_redirect_url .= '&view=' . $f_view;
+}
+# The queue page moves to its last page if this one is now empty
+if( $f_page_number > 1 ) {
+	$t_redirect_url .= '&page_number=' . $f_page_number;
 }
 print_header_redirect( $t_redirect_url );

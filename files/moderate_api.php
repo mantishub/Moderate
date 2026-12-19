@@ -282,104 +282,6 @@ function moderate_queue_add( $p_type, $p_bug_id, $p_data ) {
 }
 
 /**
- * Get pending (and optionally moderated) items from the moderation queue
- * Automatically filters results based on user's moderation access per project
- *
- * @param integer|null $p_project_id Project ID filter (null for current project, ALL_PROJECTS for all accessible projects)
- * @param boolean $p_include_moderated Include moderated items (approved/rejected/spam)
- * @param integer|null $p_user_id User ID (defaults to current user)
- * @return array Array with 'items' and 'has_more' keys
- */
-function moderate_queue_get_pending( $p_project_id = null, $p_include_moderated = false, $p_user_id = null ) {
-	$t_queue_table = plugin_table( 'queue', 'Moderate' );
-	$t_limit = 100;
-
-	# Get user ID
-	if( $p_user_id === null ) {
-		$p_user_id = auth_get_current_user_id();
-	}
-
-	# Get moderation threshold
-	$t_moderate_threshold = moderate_config_get( 'moderate_threshold' );
-
-	# Determine project filter based on selected project and user access
-	if( $p_project_id === null ) {
-		$p_project_id = helper_get_current_project();
-	}
-
-	# Build list of accessible project IDs
-	if( $p_project_id == ALL_PROJECTS ) {
-		# Get all projects user has moderation access to
-		$t_project_ids = access_project_array_filter( $t_moderate_threshold, null, $p_user_id );
-
-		# If user has no moderation access to any project, return empty
-		if( empty( $t_project_ids ) ) {
-			return array(
-				'items' => array(),
-				'has_more' => false,
-				'total_count' => 0
-			);
-		}
-	} else {
-		# For specific project, check project-level access
-		if( !access_has_project_level( $t_moderate_threshold, $p_project_id, $p_user_id ) ) {
-			# User doesn't have access, return empty
-			return array(
-				'items' => array(),
-				'has_more' => false,
-				'total_count' => 0
-			);
-		}
-		$t_project_ids = array( $p_project_id );
-	}
-
-	if( $p_include_moderated ) {
-		# Get all items (pending and moderated)
-		$t_where_clause = "WHERE 1=1";
-		$t_params = array();
-	} else {
-		# Get only pending items
-		$t_where_clause = "WHERE status = " . db_param();
-		$t_params = array( MODERATE_STATUS_PENDING );
-	}
-
-	# Filter by accessible project IDs
-	$t_where_clause .= " AND project_id IN (" . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ")";
-	$t_params = array_merge( $t_params, $t_project_ids );
-
-	# Get total count first
-	$t_count_query = "SELECT COUNT(*) as total FROM $t_queue_table $t_where_clause";
-	$t_count_result = db_query( $t_count_query, $t_params );
-	$t_total_count = db_result( $t_count_result );
-
-	# Now get the limited items
-	$t_query = "SELECT * FROM $t_queue_table $t_where_clause ORDER BY date_submitted DESC";
-	$t_query .= " LIMIT " . ( $t_limit + 1 );
-
-	$t_result = db_query( $t_query, $t_params );
-
-	$t_items = array();
-	$t_count = 0;
-	while( $t_row = db_fetch_array( $t_result ) ) {
-		$t_count++;
-		# Only add up to the limit
-		if( $t_count <= $t_limit ) {
-			$t_row['data'] = json_decode( $t_row['data'], true );
-			$t_items[] = $t_row;
-		}
-	}
-
-	# If we got more than the limit, there are more items
-	$t_has_more = $t_count > $t_limit;
-
-	return array(
-		'items' => $t_items,
-		'has_more' => $t_has_more,
-		'total_count' => $t_total_count
-	);
-}
-
-/**
  * Count pending items in the moderation queue
  *
  * @param integer $p_project_id Project ID filter (null for all projects)
@@ -755,8 +657,8 @@ function moderate_ensure_action_allowed( array $p_item, $p_action ) {
 /**
  * Get a page of queue items from the projects the current user can moderate
  *
- * Pending items are ordered newest submission first, and other items newest
- * moderation first.
+ * Lists that include pending items are ordered newest submission first, and
+ * lists of moderated items newest moderation first.
  *
  * @param integer $p_project_id Project ID, or ALL_PROJECTS for every project the user moderates
  * @param array $p_statuses Statuses to include (MODERATE_STATUS_* constants)
@@ -785,7 +687,9 @@ function moderate_queue_get_items( $p_project_id, array $p_statuses, $p_page, $p
 	$t_result = db_query( "SELECT COUNT(*) FROM $t_queue_table $t_where", $t_params );
 	$t_total_count = (int)db_result( $t_result );
 
-	if( $p_statuses == array( MODERATE_STATUS_PENDING ) ) {
+	# Lists that include pending items follow submission order, since pending
+	# items haven't been moderated. Other lists follow moderation order.
+	if( in_array( MODERATE_STATUS_PENDING, $p_statuses ) ) {
 		$t_order = 'date_submitted DESC, id DESC';
 	} else {
 		$t_order = 'date_moderated DESC, id DESC';
@@ -805,70 +709,6 @@ function moderate_queue_get_items( $p_project_id, array $p_statuses, $p_page, $p
 	}
 
 	return array( 'items' => $t_items, 'total_count' => $t_total_count );
-}
-
-/**
- * Get moderation history (approved/rejected/spam items)
- * Automatically filters results based on user's moderation access per project
- *
- * @param integer|null $p_project_id Project ID filter (null for current project, ALL_PROJECTS for all accessible projects)
- * @param integer $p_limit Number of items to retrieve (default 50)
- * @param integer|null $p_user_id User ID (defaults to current user)
- * @return array Array of queue items
- */
-function moderate_queue_get_history( $p_project_id = null, $p_limit = 50, $p_user_id = null ) {
-	$t_queue_table = plugin_table( 'queue', 'Moderate' );
-
-	# Get user ID
-	if( $p_user_id === null ) {
-		$p_user_id = auth_get_current_user_id();
-	}
-
-	# Get moderation threshold
-	$t_moderate_threshold = moderate_config_get( 'moderate_threshold' );
-
-	# Determine project filter based on selected project and user access
-	if( $p_project_id === null ) {
-		$p_project_id = helper_get_current_project();
-	}
-
-	# Build list of accessible project IDs
-	if( $p_project_id == ALL_PROJECTS ) {
-		# Get all projects user has moderation access to
-		$t_project_ids = access_project_array_filter( $t_moderate_threshold, null, $p_user_id );
-
-		# If user has no moderation access to any project, return empty
-		if( empty( $t_project_ids ) ) {
-			return array();
-		}
-	} else {
-		# For specific project, check project-level access
-		if( !access_has_project_level( $t_moderate_threshold, $p_project_id, $p_user_id ) ) {
-			# User doesn't have access, return empty
-			return array();
-		}
-		$t_project_ids = array( $p_project_id );
-	}
-
-	$t_query = "SELECT * FROM $t_queue_table
-				WHERE status IN (" . db_param() . ", " . db_param() . ", " . db_param() . ", " . db_param() . ")";
-	$t_params = array( MODERATE_STATUS_APPROVED, MODERATE_STATUS_REJECTED, MODERATE_STATUS_SPAM, MODERATE_STATUS_DELETED );
-
-	# Filter by accessible project IDs
-	$t_query .= " AND project_id IN (" . implode( ',', array_fill( 0, count( $t_project_ids ), db_param() ) ) . ")";
-	$t_params = array_merge( $t_params, $t_project_ids );
-
-	$t_query .= " ORDER BY date_moderated DESC LIMIT " . (int)$p_limit;
-
-	$t_result = db_query( $t_query, $t_params );
-
-	$t_items = array();
-	while( $t_row = db_fetch_array( $t_result ) ) {
-		$t_row['data'] = json_decode( $t_row['data'], true );
-		$t_items[] = $t_row;
-	}
-
-	return $t_items;
 }
 
 /**
