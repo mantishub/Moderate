@@ -19,6 +19,19 @@ other users and trigger email notifications. This is useful for:
 - **Email Suppression**: Email notifications are only sent after items are approved
 - **Auto Truncation**: Auto-truncation of entries moderated more than 30 days ago.
 
+## Before You Install
+
+Once the plugin is installed, every issue and note from a user below the Bypass Moderation
+Access Level waits in the queue until someone approves it. That includes issues created on
+behalf of others, such as issues received by email. Nothing reaches the project, and no
+notifications are sent, until each submission is moderated.
+
+Plan who will keep the queue moving before installing it. For busy projects, consider an
+automated moderator: an account with the Moderator Access Level that hears about new
+submissions through `EVENT_MODERATE_SUBMITTED`, reads the Moderation Guidelines, and approves,
+rejects or marks submissions as spam through the REST API. Human moderators can review and
+reverse its decisions from the History view.
+
 ## Installation
 
 1. Copy the `Moderate` directory to your MantisBT `plugins` directory
