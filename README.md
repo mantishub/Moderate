@@ -277,7 +277,11 @@ Pending items come newest submission first, and other items newest moderation fi
 - `type` is `issue` or `note`. Only notes have `issue`, the issue the note was added to.
   It includes `summary` when the issue still exists and the caller can view it.
 - `content` is the issue or note as submitted, in the same format as the core REST API's
-  create issue and create note requests.
+  create issue and create note requests. References submitted by ID, such as the category,
+  severity or custom fields, also have their `name`, and enumeration values their `label`.
+  Date custom fields are formatted with `short_date_format`.
+- Users (`reporter`, `moderator` and the log's `actor`) also have `avatar`, unless avatars
+  are turned off, and `enabled`, which is false for disabled and deleted accounts.
 - Moderated items also have `moderator` and `moderated_at`.
 - `actions` lists what the caller can do to the item now, following the rules under
   Moderation Actions above. Approved items have none, and `spam` needs the Manage Users
