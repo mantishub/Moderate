@@ -21,6 +21,15 @@
 
 use Mantis\Exceptions\ClientException;
 
+require_api( 'category_api.php' );
+require_api( 'custom_field_api.php' );
+require_api( 'lang_api.php' );
+require_api( 'profile_api.php' );
+require_api( 'tag_api.php' );
+require_api( 'user_api.php' );
+require_api( 'user_pref_api.php' );
+require_api( 'version_api.php' );
+
 /**
  * Get an integer query parameter
  *
@@ -94,6 +103,120 @@ function moderate_rest_project_ref( $p_project_id ) {
 }
 
 /**
+ * Get a user as returned by the REST API: the core account reference, with the
+ * user's avatar and whether the account is enabled
+ *
+ * @param integer $p_user_id User ID, which may belong to a deleted user
+ * @return array User reference
+ */
+function moderate_rest_user( $p_user_id ) {
+	$t_user_id = (int)$p_user_id;
+	$t_user = mci_account_get_array_by_id( $t_user_id );
+
+	# Null when avatars are turned off
+	$t_avatar = Avatar::get( $t_user_id );
+	if( $t_avatar !== null ) {
+		$t_user['avatar'] = $t_avatar->image;
+	}
+
+	$t_user['enabled'] = user_exists( $t_user_id ) && user_is_enabled( $t_user_id );
+
+	return $t_user;
+}
+
+/**
+ * Make the values in a submission readable
+ *
+ * A submission is stored as it was posted, so a reference may only have an ID,
+ * such as a severity of { "id": 70 }, and a date custom field is a timestamp.
+ * References are named, and dates formatted as the issue pages show them.
+ * References to things that no longer exist stay as they are.
+ *
+ * @param array $p_content Issue or note as submitted
+ * @param integer $p_project_id Project of the submission
+ * @return array The content for the REST response
+ */
+function moderate_rest_content( array $p_content, $p_project_id ) {
+	global $g_project_override;
+
+	# Enumerations can be configured per project
+	$t_previous_project = $g_project_override;
+	$g_project_override = (int)$p_project_id;
+
+	if( isset( $p_content['project']['id'] ) ) {
+		$p_content['project'] = moderate_rest_project_ref( $p_content['project']['id'] );
+	}
+
+	$t_enums = array( 'eta', 'priority', 'projection', 'reproducibility', 'resolution', 'severity', 'status', 'view_state' );
+	foreach( $t_enums as $t_field ) {
+		if( !empty( $p_content[$t_field]['id'] ) ) {
+			$p_content[$t_field] = mci_enum_get_array_by_id( $p_content[$t_field]['id'], $t_field, lang_get_current() );
+		}
+	}
+
+	foreach( array( 'handler', 'reporter' ) as $t_field ) {
+		if( !empty( $p_content[$t_field]['id'] ) ) {
+			$p_content[$t_field] = moderate_rest_user( $p_content[$t_field]['id'] );
+		}
+	}
+
+	foreach( (array)( $p_content['monitors'] ?? array() ) as $t_key => $t_monitor ) {
+		if( !empty( $t_monitor['id'] ) ) {
+			$p_content['monitors'][$t_key] = moderate_rest_user( $t_monitor['id'] );
+		}
+	}
+
+	$t_id = $p_content['category']['id'] ?? 0;
+	if( $t_id && category_exists( $t_id ) ) {
+		$p_content['category']['name'] = category_get_name( $t_id );
+	}
+
+	foreach( array( 'fixed_in_version', 'target_version', 'version' ) as $t_field ) {
+		$t_id = $p_content[$t_field]['id'] ?? 0;
+		if( $t_id && version_exists( $t_id ) ) {
+			$p_content[$t_field]['name'] = version_get_field( $t_id, 'version' );
+		}
+	}
+
+	if( !empty( $p_content['profile']['id'] ) ) {
+		$t_profile = mci_profile_as_array_by_id( $p_content['profile']['id'] );
+		if( $t_profile !== null ) {
+			$p_content['profile']['name'] =
+				$t_profile['platform'] . ' ' . $t_profile['os'] . ' ' . $t_profile['os_build'];
+		}
+	}
+
+	foreach( (array)( $p_content['tags'] ?? array() ) as $t_key => $t_tag ) {
+		$t_id = $t_tag['id'] ?? 0;
+		if( $t_id && tag_exists( $t_id ) ) {
+			$p_content['tags'][$t_key]['name'] = tag_get_field( $t_id, 'name' );
+		}
+	}
+
+	foreach( $p_content['custom_fields'] ?? array() as $t_key => $t_custom_field ) {
+		$t_id = $t_custom_field['field']['id'] ?? 0;
+		if( $t_id && custom_field_exists( $t_id ) ) {
+			$t_def = custom_field_get_definition( $t_id );
+			$p_content['custom_fields'][$t_key]['field']['name'] = $t_def['name'];
+
+			$t_value = $t_custom_field['value'] ?? null;
+			if( $t_def['type'] == CUSTOM_FIELD_TYPE_DATE && is_numeric( $t_value ) ) {
+				# Requests with an API token stay in the server's time zone, which
+				# can be a day off from the date picked in the user's
+				$t_server_timezone = date_default_timezone_get();
+				@date_default_timezone_set( user_pref_get_pref( auth_get_current_user_id(), 'timezone' ) );
+				$p_content['custom_fields'][$t_key]['value'] = date( config_get( 'short_date_format' ), (int)$t_value );
+				date_default_timezone_set( $t_server_timezone );
+			}
+		}
+	}
+
+	$g_project_override = $t_previous_project;
+
+	return $p_content;
+}
+
+/**
  * Get a queue item as returned by the REST API
  *
  * The caller must already have checked that the user can moderate the item's
@@ -115,7 +238,7 @@ function moderate_rest_item( array $p_item, $p_include_log = false ) {
 			'label' => moderate_queue_get_status_name( $t_status ),
 		),
 		'project' => moderate_rest_project_ref( $p_item['project_id'] ),
-		'reporter' => mci_account_get_array_by_id( (int)$p_item['reporter_id'] ),
+		'reporter' => moderate_rest_user( $p_item['reporter_id'] ),
 		'submitted_at' => ApiObjectFactory::datetimeString( (int)$p_item['date_submitted'] ),
 	);
 
@@ -129,12 +252,12 @@ function moderate_rest_item( array $p_item, $p_include_log = false ) {
 	}
 
 	if( $t_status != MODERATE_STATUS_PENDING ) {
-		$t_result['moderator'] = mci_account_get_array_by_id( (int)$p_item['moderator_id'] );
+		$t_result['moderator'] = moderate_rest_user( $p_item['moderator_id'] );
 		$t_result['moderated_at'] = ApiObjectFactory::datetimeString( (int)$p_item['date_moderated'] );
 	}
 
-	# The issue or note as submitted
-	$t_result['content'] = $p_item['data'];
+	# The issue or note as submitted, made readable
+	$t_result['content'] = moderate_rest_content( $p_item['data'], $p_item['project_id'] );
 	$t_result['actions'] = moderate_queue_item_actions( $p_item );
 
 	# Whether restoring the item can also re-enable its reporter
@@ -148,7 +271,7 @@ function moderate_rest_item( array $p_item, $p_include_log = false ) {
 				'action' => $t_entry['action'],
 				'from_status' => $t_status_names[(int)$t_entry['from_status']] ?? 'unknown',
 				'to_status' => $t_status_names[(int)$t_entry['to_status']] ?? 'unknown',
-				'actor' => mci_account_get_array_by_id( (int)$t_entry['actor_id'] ),
+				'actor' => moderate_rest_user( $t_entry['actor_id'] ),
 				'reason' => $t_entry['reason'],
 				'created_at' => ApiObjectFactory::datetimeString( (int)$t_entry['created_at'] ),
 			);
