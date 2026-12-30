@@ -24,6 +24,7 @@
 
 require_api( 'access_api.php' );
 require_api( 'bug_api.php' );
+require_api( 'category_api.php' );
 require_api( 'form_api.php' );
 require_api( 'gpc_api.php' );
 require_api( 'helper_api.php' );
@@ -289,8 +290,13 @@ if( $f_view === 'history' ) {
 				<tr class="spacer"><td colspan="4"></td></tr>
 <?php
 		if( $t_type === 'issue' ) {
-			if( !empty( $t_data['category']['name'] ) ) {
-				moderate_print_wide_row( lang_get( 'category' ), string_display_line( $t_data['category']['name'] ) );
+			# The classic form submits only the category's ID
+			$t_category_id = $t_data['category']['id'] ?? 0;
+			$t_category_name = $t_category_id && category_exists( $t_category_id )
+				? category_get_name( $t_category_id )
+				: $t_data['category']['name'] ?? '';
+			if( $t_category_name !== '' ) {
+				moderate_print_wide_row( lang_get( 'category' ), string_display_line( $t_category_name ) );
 			}
 			moderate_print_wide_row( lang_get( 'summary' ), string_display_line( $t_data['summary'] ) );
 			moderate_print_wide_row( lang_get( 'description' ), string_display_links( $t_data['description'] ) );
