@@ -211,13 +211,6 @@ function moderate_rest_content( array $p_content, $p_project_id ) {
 		}
 	}
 
-	# The note forms submit a zero duration when no time is entered. Leave it out,
-	# as the core REST API does.
-	$t_duration = $p_content['time_tracking']['duration'] ?? '';
-	if( helper_duration_to_minutes( $t_duration ) == 0 ) {
-		unset( $p_content['time_tracking'] );
-	}
-
 	$g_project_override = $t_previous_project;
 
 	return $p_content;
@@ -255,6 +248,13 @@ function moderate_rest_item( array $p_item, $p_include_log = false ) {
 		$t_result['issue'] = array( 'id' => $t_issue_id );
 		if( bug_exists( $t_issue_id ) && access_has_bug_level( config_get( 'view_bug_threshold' ), $t_issue_id ) ) {
 			$t_result['issue']['summary'] = bug_get_field( $t_issue_id, 'summary' );
+		}
+
+		# The note forms submit a zero duration when no time is entered. Leave it
+		# out, as the core REST API does.
+		$t_duration = $p_item['data']['time_tracking']['duration'] ?? '';
+		if( helper_duration_to_minutes( $t_duration ) == 0 ) {
+			unset( $p_item['data']['time_tracking'] );
 		}
 	}
 
