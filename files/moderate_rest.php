@@ -211,6 +211,13 @@ function moderate_rest_content( array $p_content, $p_project_id ) {
 		}
 	}
 
+	# The note forms submit a zero duration when no time is entered. Leave it out,
+	# as the core REST API does.
+	$t_duration = $p_content['time_tracking']['duration'] ?? '';
+	if( helper_duration_to_minutes( $t_duration ) == 0 ) {
+		unset( $p_content['time_tracking'] );
+	}
+
 	$g_project_override = $t_previous_project;
 
 	return $p_content;

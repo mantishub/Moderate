@@ -279,7 +279,7 @@ Pending items come newest submission first, and other items newest moderation fi
 - `content` is the issue or note as submitted, in the same format as the core REST API's
   create issue and create note requests. References submitted by ID, such as the category,
   severity or custom fields, also have their `name`, and enumeration values their `label`.
-  Date custom fields are formatted with `short_date_format`.
+  Date custom fields are formatted with `short_date_format`. `time_tracking` is left out when its duration is zero.
 - Users (`reporter`, `moderator` and the log's `actor`) also have `avatar`, unless avatars
   are turned off, and `enabled`, which is false for disabled and deleted accounts.
 - Moderated items also have `moderator` and `moderated_at`.
